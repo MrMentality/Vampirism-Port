@@ -5,6 +5,7 @@ import de.teamlapen.vampirism.api.VampirismAPI;
 import de.teamlapen.vampirism.api.entity.factions.IPlayableFaction;
 import de.teamlapen.vampirism.config.VampirismConfig;
 import de.teamlapen.vampirism.core.ModEntities;
+import de.teamlapen.vampirism.gametest.support.GameTestFixtures;
 import de.teamlapen.vampirism.entity.factions.FactionPlayerHandler;
 import de.teamlapen.vampirism.entity.player.vampire.VampirePlayer;
 import de.teamlapen.vampirism.entity.player.vampire.actions.VampireCrowdControlHandler;
@@ -136,7 +137,7 @@ public final class FactionAllyAssistGameTest {
             friendlyVictim.hurt(f.level.damageSources().mobAttack(friendly), 2F);
             helper.assertTrue(!f.goal(witness).canUse(), "actual same faction is never a new assist target");
             var creativeVictim = f.mob(ModEntities.HUNTER, 0, 0, 0);
-            neutral.setGameMode(GameType.CREATIVE);
+            GameTestFixtures.setMode(helper, neutral, GameType.CREATIVE);
             creativeVictim.hurt(f.level.damageSources().playerAttack(neutral), 2F);
             helper.assertTrue(!f.goal(witness).canUse(), "creative attackers do not become assist targets");
         }
@@ -171,10 +172,11 @@ public final class FactionAllyAssistGameTest {
                     "wall genuinely blocks both relevant sight lines");
             helper.assertTrue(victim.hurt(f.level.damageSources().playerAttack(neutral), 2F),
                     "neutral player can provoke actual defensive group reaction");
-            helper.assertTrue(f.goal(idle).canUse() && !f.goal(busy).canUse()
-                            && !f.goal(occluded).canUse() && !f.goal(shortRange).canUse()
-                            && !f.goal(otherFaction).canUse(),
-                    "only idle in-range seeing faction ally receives the alarm");
+            helper.assertTrue(f.goal(idle).canUse(), "idle in-range seeing faction ally receives alarm");
+            helper.assertTrue(!f.goal(busy).canUse(), "busy ally does not receive alarm");
+            helper.assertTrue(!f.goal(occluded).canUse(), "occluded ally does not receive alarm");
+            helper.assertTrue(!f.goal(shortRange).canUse(), "short-range ally does not receive alarm");
+            helper.assertTrue(!f.goal(otherFaction).canUse(), "opposing faction does not receive alarm");
             helper.assertTrue(busy.getTarget() == previousTarget, "busy witness keeps existing target");
             f.goal(idle).start();
             helper.assertTrue(idle.getTarget() == neutral, "neutral player is targeted only after a real attack");
@@ -246,8 +248,7 @@ public final class FactionAllyAssistGameTest {
         }
 
         private ServerPlayer player(@Nullable IPlayableFaction<?> faction, int dx, int dy, int dz) {
-            ServerPlayer player = helper.makeMockServerPlayerInLevel();
-            player.setGameMode(GameType.SURVIVAL);
+            ServerPlayer player = GameTestFixtures.player(helper, GameType.SURVIVAL);
             player.setInvulnerable(false);
             player.setPos(x + dx, y + dy, z + dz);
             player.setNoGravity(true);
@@ -284,7 +285,7 @@ public final class FactionAllyAssistGameTest {
             for (BlockPos wall : walls) level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
             for (LivingEntity entity : entities) {
                 if (entity instanceof ServerPlayer player) {
-                    player.getServer().getPlayerList().remove(player);
+                    GameTestFixtures.removePlayer(player);
                 } else {
                     entity.discard();
                 }

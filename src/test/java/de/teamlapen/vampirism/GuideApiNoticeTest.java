@@ -23,7 +23,7 @@ class GuideApiNoticeTest {
                 assertInstanceOf(TranslatableContents.class, notice.get(0).getContents()).getKey());
         assertNull(notice.get(0).getStyle().getClickEvent());
         assertVisibleUrl(notice.get(1), "https://modrinth.com/mod/guide-api-vp-fabric");
-        assertVisibleUrl(notice.get(2), "https://github.com/sqwiziiy/Guide-API-VP-Fabric/releases");
+        assertVisibleUrl(notice.get(2), "https://github.com/MrMentality/Guide-API-VP-Fabric/releases");
     }
 
     @Test

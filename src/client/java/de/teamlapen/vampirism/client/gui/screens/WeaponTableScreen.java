@@ -1,5 +1,7 @@
 package de.teamlapen.vampirism.client.gui.screens;
 
+import de.teamlapen.vampirism.client.compat.viewer.RecipeAreaScreen;
+
 import de.teamlapen.vampirism.inventory.WeaponTableMenu;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ImageButton;
@@ -14,7 +16,7 @@ import net.minecraft.world.entity.player.Inventory;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-public class WeaponTableScreen extends AbstractContainerScreen<WeaponTableMenu> implements RecipeUpdateListener {
+public class WeaponTableScreen extends AbstractContainerScreen<WeaponTableMenu> implements RecipeUpdateListener, RecipeAreaScreen {
 
     private static final ResourceLocation TABLE_GUI_TEXTURES = new ResourceLocation("vampirism", "textures/gui/weapon_table.png");
     private static final ResourceLocation TABLE_GUI_TEXTURES_LAVA = new ResourceLocation("vampirism", "textures/gui/weapon_table_lava.png");
@@ -152,4 +154,8 @@ public class WeaponTableScreen extends AbstractContainerScreen<WeaponTableMenu> 
             this.recipeButton.setPosition(this.leftPos + 5, this.height / 2 - 49);
         }
     }
+
+    @Override public int viewerLeft(){return this.leftPos;}
+    @Override public int viewerTop(){return this.topPos;}
+    @Override public boolean viewerAreaVisible(){return !(this.widthTooNarrow && this.recipeBook.isVisible());}
 }

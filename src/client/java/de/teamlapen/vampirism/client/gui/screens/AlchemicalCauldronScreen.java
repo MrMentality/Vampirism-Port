@@ -1,5 +1,7 @@
 package de.teamlapen.vampirism.client.gui.screens;
 
+import de.teamlapen.vampirism.client.compat.viewer.RecipeAreaScreen;
+
 import de.teamlapen.vampirism.core.ModBlocks;
 import de.teamlapen.vampirism.inventory.AlchemicalCauldronMenu;
 import net.fabricmc.api.EnvType;
@@ -18,7 +20,7 @@ import org.jetbrains.annotations.NotNull;
  * Shows burn progress and liquid level indicators.
  */
 @Environment(EnvType.CLIENT)
-public class AlchemicalCauldronScreen extends AbstractContainerScreen<AlchemicalCauldronMenu> {
+public class AlchemicalCauldronScreen extends AbstractContainerScreen<AlchemicalCauldronMenu> implements RecipeAreaScreen {
     private static final ResourceLocation BACKGROUND = new ResourceLocation("vampirism", "textures/gui/alchemical_cauldron.png");
 
     public AlchemicalCauldronScreen(@NotNull AlchemicalCauldronMenu inventorySlotsIn, @NotNull Inventory inventoryPlayer, @NotNull Component name) {
@@ -58,4 +60,7 @@ public class AlchemicalCauldronScreen extends AbstractContainerScreen<Alchemical
         graphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, 4210752, false);
     }
 
+
+    @Override public int viewerLeft(){return this.leftPos;}
+    @Override public int viewerTop(){return this.topPos;}
 }

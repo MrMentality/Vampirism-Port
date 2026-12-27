@@ -2218,6 +2218,14 @@
       {
         "classname": "fabric-gametest-api-v1:empty",
         "name": "disguiseidentitygametest.creeperavoidanceeligibilityusesregisteredgoalpredicate"
+      },
+      {
+        "classname": "fabric-gametest-api-v1:empty",
+        "name": "disguiseidentitygametest.disguisemaxhealthpreservesfractionandforeignmodifiers"
+      },
+      {
+        "classname": "fabric-gametest-api-v1:empty",
+        "name": "disguiseidentitygametest.disguisemaxhealthrejoinanddeathlifecycle"
       }
     ]
   },
@@ -2276,6 +2284,51 @@
       {
         "classname": "fabric-gametest-api-v1:empty",
         "name": "watermechanicsgametest.expiredweaknessisreappliedbynextqualifyingwatertick"
+      }
+    ]
+  },
+  {
+    "id": "potion-api",
+    "sourceSet": "potionApiGameTest",
+    "sourceRoot": "src/gametest/potion-api",
+    "javaDir": "src/gametest/potion-api/java",
+    "resourcesDir": "src/gametest/potion-api/resources",
+    "modId": "vampirism_port_potion_api_test",
+    "runConfig": "potionApiGameTest",
+    "taskName": "runPotionApiGameTest",
+    "runName": "Potion API Addon GameTests",
+    "runRootProperty": "gameTestRunRootPotionApi",
+    "reportFileName": "gametest-report.xml",
+    "group": "selected",
+    "classpath": "productionMain",
+    "expectedTestcases": [
+      {
+        "classname": "fabric-gametest-api-v1:empty",
+        "name": "potionapigametest.allbuiltinmixesuserealbloodandpreservegates"
+      },
+      {
+        "classname": "fabric-gametest-api-v1:empty",
+        "name": "potionapigametest.separateaddonscopeidstagsandcustomingredients"
+      },
+      {
+        "classname": "fabric-gametest-api-v1:empty",
+        "name": "potionapigametest.addonpotiontablebrewsnormalbatch"
+      },
+      {
+        "classname": "fabric-gametest-api-v1:empty",
+        "name": "potionapigametest.addonpotiontablebrewsefficientbatch"
+      },
+      {
+        "classname": "fabric-gametest-api-v1:empty",
+        "name": "potionapigametest.addonpotiontablereturnsonlyconsumedremainders"
+      },
+      {
+        "classname": "fabric-gametest-api-v1:empty",
+        "name": "potionapigametest.addonpotiontablereturnsremainderfrompartlyconsumedextra"
+      },
+      {
+        "classname": "fabric-gametest-api-v1:empty",
+        "name": "potionapigametest.addonpotioneffectandfactionconsumption"
       }
     ]
   }

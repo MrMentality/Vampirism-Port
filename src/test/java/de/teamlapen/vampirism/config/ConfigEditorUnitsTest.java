@@ -46,7 +46,7 @@ class ConfigEditorUnitsTest {
             assertEquals(defaultValue, setting.normalize(defaultValue), setting.key());
             assertEquals(before, setting.formatCurrent(), "units must not change actual config " + setting.key());
         }
-        assertEquals(227, all().size());
+        assertEquals(228, all().size());
         assertEquals(146, numeric);
         assertEquals(EnumSet.allOf(Unit.class), seen);
     }

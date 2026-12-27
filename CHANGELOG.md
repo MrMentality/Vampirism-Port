@@ -1,3 +1,18 @@
+# Vampirism Port 1.10.15-rc.9
+
+Potion Table fixes, an extensible Potion API and optional recipe-viewer compatibility for Minecraft 1.20.1 on Fabric.
+
+- Restore the 86 existing extended Potion Table recipes, including their vampire blood reagent, ordinary/efficient ingredient quantities and skill requirements. Keep the 41 existing potion IDs and the established shared per-batch ingredient cost.
+- Return crafting container remainders only for consumed ingredients, including the final item in a stack. Preserve unused extra reagents and prevent duplicated container returns.
+- Add a common-side Potion API for Fabric addons to register namespaced effects, ordinary and hunter potions, and Potion Table mixtures with optional efficient variants. Preserve the existing extended brewing registry API and faction-specific potion behavior. Managed ingredient declarations support item tags and serialized Fabric custom ingredients.
+- Add native optional EMI and REI integrations alongside JEI, showing Vampirism recipes, skill requirements and conditional operations. Include costs, fluid quantities, NBT-aware displays, and existing book and amulet recipes. Keep recipe transfer restricted to supported weapon-table and cauldron inputs; no new transfer protocol or required viewer dependencies.
+- Improve optional Guide book recipe pages with lazy ingredient resolution and addon recipe groups, including combined skill requirements.
+- Add `balance.vaDisguiseSuppressMaxHealth` to temporarily suppress the vampire level-progression maximum-health bonus during Disguise. Enabled by default (Immersive); Classic can disable it. Keep equipment, health refinement, potion and other health modifiers; preserve health percentage on disguise transitions, without free healing or rescaling DBNO/death health.
+- Repair outdated GameTest fixtures, retain all existing testcase IDs and add dedicated Potion API addon coverage. Add a six-shard verification workflow with exact XML testcase coverage checks.
+- Update GitHub links and credit original Fabric-port contributions to MrMentality; preserve upstream authors and third-party notices.
+
+See the [full release notes](docs/releases/1.10.15-rc.9.md).
+
 # Vampirism Port 1.10.15-rc.8
 
 New configuration tools, rendering compatibility and bug fixes for Minecraft 1.20.1 on Fabric.

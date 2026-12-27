@@ -75,6 +75,7 @@ import de.teamlapen.vampirism.entity.player.vampire.VampirePlayer;
 import de.teamlapen.vampirism.entity.player.hunter.HunterPlayer;
 import de.teamlapen.vampirism.network.VampirismPacketDispatcher;
 import de.teamlapen.vampirism.recipes.ExtendedBrewingRecipeRegistry;
+import de.teamlapen.vampirism.recipes.PotionAddonRegistry;
 import de.teamlapen.vampirism.util.LordTitles;
 import de.teamlapen.vampirism.util.HunterVillage;
 import de.teamlapen.vampirism.util.VampireVillage;
@@ -182,6 +183,10 @@ public class VampirismModFabric implements ModInitializer {
 
         // Phase 6B2: Register content (skills, actions, refinements, etc.)
         registerContent();
+        // Register recipe ingredients only after our item registry is complete.
+        // Addon entrypoints run in this explicit common phase, before registry freeze.
+        ModPotions.registerPotionMixes();
+        PotionAddonRegistry.registerEntrypoints();
         VampireBookManager.getInstance().init();
 
         // Converted mobs must be registered after prepareAPI() and entity type registration.

@@ -72,10 +72,18 @@ class GuidebookLocaleContractTest {
         JsonObject ru = readObject(langDirectory().resolve("ru_ru.json"));
         assertEquals("Welcome to Vampirism Port!", en.get("guide.vampirism.welcome").getAsString());
         assertEquals("Добро пожаловать в Vampirism Port!", ru.get("guide.vampirism.welcome").getAsString());
-        assertEquals("Vampirism Port is an unofficial Fabric port of Vampirism for Minecraft 1.20.1. Port developer: Mentality (sqwiziiy).",
+        assertEquals("Vampirism Port is an unofficial Fabric port of Vampirism for Minecraft 1.20.1. Port developer: MrMentality.",
                 en.get("guide.vampirism.overview.intro.text").getAsString());
-        assertEquals("Vampirism Port — неофициальный порт Vampirism для Fabric и Minecraft 1.20.1. Разработчик порта: Mentality (sqwiziiy).",
+        assertEquals("Vampirism Port — неофициальный порт Vampirism для Fabric и Minecraft 1.20.1. Разработчик порта: MrMentality.",
                 ru.get("guide.vampirism.overview.intro.text").getAsString());
+        assertEquals("Vampirism Port is maintained by MrMentality. Project repository: GitHub.",
+                en.get("guide.vampirism.overview.dev.text").getAsString());
+        assertEquals("Vampirism Port разрабатывает MrMentality. Репозиторий проекта: GitHub.",
+                ru.get("guide.vampirism.overview.dev.text").getAsString());
+        assertEquals("\n\nFabric port and Russian guide adaptation: MrMentality.\n",
+                en.get("guide.vampirism.overview.credits.port_contribution").getAsString());
+        assertEquals("\n\nПортирование на Fabric и адаптация русского перевода: MrMentality.\n",
+                ru.get("guide.vampirism.overview.credits.port_contribution").getAsString());
         for (String key : List.of("guide.vampirism.overview.support.text", "guide.vampirism.overview.dev.text",
                 "guide.vampirism.changelog.port.overview.text", "guide.vampirism.changelog.port.features.text")) {
             assertFalse(en.get(key).getAsString().toLowerCase(Locale.ROOT).contains("independent"), key);
@@ -116,8 +124,10 @@ class GuidebookLocaleContractTest {
         Path sourceFile = guideSourceRoot().resolve("de/teamlapen/vampirism/modcompat/guide/GuideBook.java");
         String source = Files.readString(sourceFile);
         assertEquals(8, occurrences(source, "categories.add(new CategoryItemStack("));
-        assertTrue(source.contains("https://github.com/sqwiziiy/Vampirism-Port/issues"));
-        assertTrue(source.contains("https://github.com/sqwiziiy/Vampirism-Port\""));
+        assertTrue(source.contains("https://github.com/MrMentality/Vampirism-Port/issues"));
+        assertTrue(source.contains("https://github.com/MrMentality/Vampirism-Port\""));
+        assertTrue(source.contains("\\nMaxanier\\nCheaterpaul\\nMrMentality\\n"),
+                "Guide book credits retain the original authors and exact port author display");
         assertTrue(source.contains("https://github.com/TeamLapen/Vampirism\""), "upstream stays as a credits reference");
         assertFalse(source.contains("https://www.curseforge.com/minecraft/mc-mods/vampirism-become-a-vampire"));
         assertFalse(source.contains("https://wiki.vampirism.dev/docs/wiki/troubleshooting"));

@@ -51,6 +51,9 @@ public class AlchemyTableRecipe implements Recipe<Container> {
         return this.ingredient.test(container.getItem(0));
     }
 
+    public boolean inputRequiresExactNbt() { return input.nbtSpecs != null; }
+    public boolean ingredientRequiresExactNbt() { return ingredient.nbtSpecs != null; }
+
     public boolean isInput(@NotNull ItemStack stack) {
         return input.test(stack);
     }

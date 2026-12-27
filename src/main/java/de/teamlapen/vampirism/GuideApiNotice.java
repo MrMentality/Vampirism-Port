@@ -9,7 +9,7 @@ import java.util.List;
 /** Login notice for the separate, optional guidebook library. */
 final class GuideApiNotice {
     private static final String MODRINTH = "https://modrinth.com/mod/guide-api-vp-fabric";
-    private static final String GITHUB_RELEASES = "https://github.com/sqwiziiy/Guide-API-VP-Fabric/releases";
+    private static final String GITHUB_RELEASES = "https://github.com/MrMentality/Guide-API-VP-Fabric/releases";
 
     private GuideApiNotice() {}
 

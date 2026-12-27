@@ -9,6 +9,7 @@ import de.teamlapen.vampirism.core.ModRecipes;
 import de.teamlapen.vampirism.core.VampirismComponentKeys;
 import de.teamlapen.vampirism.recipes.ShapedWeaponTableRecipe;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import de.teamlapen.vampirism.gametest.support.FixtureFields;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.gametest.framework.GameTest;
@@ -184,27 +185,19 @@ public final class WeaponTableLavaSyncGameTest {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static int clientLavaUnits(WeaponTableMenu menu) {
-        try {
-            java.lang.reflect.Field field = AbstractContainerMenu.class.getDeclaredField("dataSlots");
-            field.setAccessible(true);
-            List<DataSlot> slots = (List<DataSlot>) field.get(menu);
-            return slots.size() < 2 ? -1 : slots.get(1).get();
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Could not inspect the client menu's synchronized DataSlots", exception);
-        }
+        return synchronizedLavaUnits(menu);
     }
 
     private static int serverLavaUnits(WeaponTableMenu menu) {
-        try {
-            java.lang.reflect.Field field = AbstractContainerMenu.class.getDeclaredField("dataSlots");
-            field.setAccessible(true);
-            @SuppressWarnings("unchecked") List<DataSlot> slots = (List<DataSlot>) field.get(menu);
-            return slots.size() < 2 ? -1 : slots.get(1).get();
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Could not inspect the server menu's synchronized DataSlots", exception);
-        }
+        return synchronizedLavaUnits(menu);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static int synchronizedLavaUnits(WeaponTableMenu menu) {
+        List<DataSlot> slots = (List<DataSlot>) FixtureFields.get(menu, AbstractContainerMenu.class,
+                List.class, "dataSlots", "field_17285");
+        return slots.size() < 2 ? -1 : slots.get(1).get();
     }
 
     private static ServerPlayer makeHunterPlayer(GameTestHelper helper) {

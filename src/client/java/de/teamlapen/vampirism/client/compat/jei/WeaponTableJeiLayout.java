@@ -35,27 +35,6 @@ final class WeaponTableJeiLayout {
     }
 
     static int slotFor(int index, int width, int height, boolean shapeless) {
-        if (shapeless) return index;
-        if (width == 1) {
-            return height == 1 ? 5 : (index * 4) + 1;
-        }
-        if (height == 1) return index + 4;
-        if (width == 2) {
-            int slot = index;
-            if (index > 1) slot += 2;
-            if (index > 3) slot += 2;
-            if (index > 5) slot += 2;
-            return slot;
-        }
-        if (height == 2 && width == 3 && index > 2) return index + 1;
-        if (height == 2) return index;
-        if (width == 3) {
-            int slot = index;
-            if (index > 2) slot++;
-            if (index > 5) slot++;
-            if (index > 8) slot++;
-            return slot;
-        }
-        return index;
+        return de.teamlapen.vampirism.client.compat.viewer.ViewerGrid.slot(index,width,height,!shapeless);
     }
 }

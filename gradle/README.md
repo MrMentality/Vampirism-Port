@@ -17,3 +17,20 @@ python3 gradle/run-gametests.py selected --evidence-root Reports/runtime-evidenc
 ```
 
 The explicit evidence directory must not already contain files. Do not pass an external profile or save path. For task routing without launching a server, add `--dry-run`.
+
+For the **entire** manifest (selected and all separate suites), use `all`.
+Use a Java 17 installation through `JAVA_HOME` or `--java-home`; the runner
+checks that the actual executable is Java 17. Gradle is offline by default;
+on a fresh machine/CI add `--online` to allow pinned dependencies to resolve.
+
+```sh
+python3 gradle/run-gametests.py all --online
+python3 gradle/run-gametests.py all --shard-count 6 --shard-index 0 --online
+```
+
+The separate **Verify all GameTests** GitHub workflow partitions the live
+manifest across six independent jobs and requires the aggregate gate to see
+every exact ID in genuine server XML, matching successful shard summaries.
+Reports and logs are uploaded even on failure, not the disposable worlds.
+No EULA setting is changed and no normal user saves are launched.
+Do not count a routing-only dry run as runtime success.

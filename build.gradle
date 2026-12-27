@@ -58,7 +58,11 @@ repositories {
     maven {
         name = 'Shedaniel'
         url = 'https://maven.shedaniel.me/'
-        content { includeModule('me.shedaniel.cloth', 'cloth-config-fabric') }
+        content {
+            includeModule('me.shedaniel.cloth', 'cloth-config-fabric')
+            includeModule('me.shedaniel.cloth', 'basic-math')
+            includeModule('me.shedaniel', 'RoughlyEnoughItems-api-fabric')
+        }
     }
     // Phase 25K: Trinkets API repository
     maven {
@@ -74,6 +78,16 @@ repositories {
     maven {
         name = 'BlameJared'
         url = 'https://maven.blamejared.com'
+    }
+    maven {
+        name = 'EMI'
+        url = 'https://repo.sleeping.town/'
+        content { includeModule('dev.emi', 'emi-fabric') }
+    }
+    maven {
+        name = 'Architectury'
+        url = 'https://maven.architectury.dev/'
+        content { includeModule('dev.architectury', 'architectury-fabric') }
     }
     mavenCentral()
 }
@@ -111,6 +125,11 @@ dependencies {
 
     // JEI's Mojmap common API matches this project mapping namespace and is compile-only.
     compileOnly "mezz.jei:jei-${project.jei_mc_version}-common-api:${project.jei_version}"
+    // Optional native recipe viewer APIs. Not required, not included and never present on a server by default.
+    modClientCompileOnly("dev.emi:emi-fabric:${project.emi_version}:api") { transitive = false }
+    modClientCompileOnly("me.shedaniel:RoughlyEnoughItems-api-fabric:${project.rei_version}") { transitive = false }
+    modClientCompileOnly("dev.architectury:architectury-fabric:${project.architectury_viewer_version}") { transitive = false }
+    compileOnly("me.shedaniel.cloth:basic-math:0.6.1") { transitive = false }
     // Cardinal Components API — replaces Forge Capability system (Phase 5)
     // Phase 24M: CRITICAL - Must include ALL CCA modules for Fabric Loader runtime recognition
     // Phase 24N: CRITICAL - Must include chunk module to fix NoSuchMethodError: ComponentContainer.onServerLoad()

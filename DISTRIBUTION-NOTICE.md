@@ -1,6 +1,6 @@
 # Distribution notice
 
-Vampirism Port is an unofficial Fabric port for Minecraft 1.20.1. TeamLapen and original Vampirism authors and contributors retain their respective credits. Mentality (sqwiziiy) is credited for original Fabric-port contributions.
+Vampirism Port is an unofficial Fabric port for Minecraft 1.20.1. TeamLapen and original Vampirism authors and contributors retain their respective credits. MrMentality is credited for original Fabric-port contributions.
 
 This package contains components and assets with different license terms. Preserve the complete root license texts, embedded component notices, sound attributions and scoped texture grant. The `license` array in `fabric.mod.json` is a component index, not an SPDX expression or a blanket license for every file.
 

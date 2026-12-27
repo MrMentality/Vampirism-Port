@@ -60,6 +60,8 @@ guide.vampirism.hunter.lord.titles
 guide.vampirism.hunter.skills
 guide.vampirism.hunter.skills.disguise.text
 guide.vampirism.hunter.skills.intro
+guide.vampirism.hunter.skills.potion_table.addon
+guide.vampirism.hunter.skills.potion_table.no_skill
 guide.vampirism.hunter.skills.potion_table.text
 guide.vampirism.hunter.skills.weapon_table.text
 guide.vampirism.hunter.title

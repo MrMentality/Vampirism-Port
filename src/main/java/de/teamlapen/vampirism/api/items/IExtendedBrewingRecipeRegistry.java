@@ -1,6 +1,7 @@
 package de.teamlapen.vampirism.api.items;
 
 import net.minecraft.core.NonNullList;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.apache.commons.lang3.tuple.Triple;
 
@@ -9,6 +10,7 @@ import java.util.Optional;
 
 public interface IExtendedBrewingRecipeRegistry {
 
+    /** Legacy live registration. New addons should register in the common PotionAddon entrypoint. */
     void addMix(ExtendedPotionMix potionMix);
 
     void addMix(ExtendedPotionMix[] mixPredicate);
@@ -20,6 +22,11 @@ public interface IExtendedBrewingRecipeRegistry {
     Optional<Triple<ItemStack, Integer, Integer>> getOutput(ItemStack bottle, ItemStack ingredient, ItemStack extraIngredient, IExtendedBrewingCapabilities capabilities, boolean onlyExtended);
 
     List<ExtendedPotionMix> getPotionMixes();
+
+    /** Stable addon declaration variant identifier. Built-in and legacy mixes may have no ID. */
+    default Optional<ResourceLocation> getMixId(ExtendedPotionMix mix) {
+        return mix.getRegistrationId();
+    }
 
     boolean hasOutput(ItemStack input, ItemStack ingredient, ItemStack extraIngredient, IExtendedBrewingCapabilities capabilities);
 

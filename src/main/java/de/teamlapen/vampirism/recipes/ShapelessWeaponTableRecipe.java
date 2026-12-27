@@ -201,4 +201,8 @@ public class ShapelessWeaponTableRecipe implements CraftingRecipe, IWeaponTableR
             return (ISkill<IHunterPlayer>[]) skills;
         }
     }
+    /** True for custom exact-stack predicates, including an explicitly untagged stack. */
+    public boolean requiresExactNbt(int index) {
+        return index >= 0 && index < recipeItems.size() && recipeItems.get(index).requiresExactNbt();
+    }
 }

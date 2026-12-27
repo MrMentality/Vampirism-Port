@@ -180,21 +180,92 @@ def class_methods(data):
             _,off=u2(data,off); ln,off=u4(data,off); off+=ln
     return found
 
-def class_utf8_constants(data):
+def class_constant_pool(data):
     if data[:4] != b'\xca\xfe\xba\xbe': raise ValueError('invalid class file')
-    off=8; count,off=u2(data,off); values=set(); i=1
+    off=8; count,off=u2(data,off); cp=[None]*count; i=1
     while i<count:
         tag,off=u1(data,off)
         if tag==1:
-            n,off=u2(data,off); values.add(data[off:off+n].decode('utf-8','replace')); off+=n
+            n,off=u2(data,off); cp[i]=(tag,data[off:off+n].decode('utf-8','replace')); off+=n
         elif tag in (3,4): off+=4
         elif tag in (5,6): off+=8; i+=1
-        elif tag in (7,8,16,19,20): off+=2
-        elif tag in (9,10,11,12,17,18): off+=4
+        elif tag in (7,8,16,19,20):
+            index,off=u2(data,off); cp[i]=(tag,index)
+        elif tag in (9,10,11,12,17,18):
+            left,off=u2(data,off); right,off=u2(data,off); cp[i]=(tag,left,right)
         elif tag==15: off+=3
         else: raise ValueError(f'unknown constant-pool tag {tag}')
         i+=1
-    return values
+    return cp
+
+def class_utf8_constants(data):
+    return {entry[1] for entry in class_constant_pool(data) if entry and entry[0]==1}
+
+def class_method_references(data):
+    cp=class_constant_pool(data)
+    def utf8(index):
+        assert cp[index][0]==1
+        return cp[index][1]
+    result=set()
+    for entry in cp:
+        if entry and entry[0] in (10,11):
+            _,class_index,member_index=entry
+            assert cp[class_index][0]==7 and cp[member_index][0]==12
+            _,owner_index=cp[class_index]
+            _,name_index,descriptor_index=cp[member_index]
+            result.add((utf8(owner_index),utf8(name_index),utf8(descriptor_index)))
+    return result
+
+def verify_recipe_viewers(jar, names, mod):
+    # RC9 shares the same actual holy-water recipe data across all recipe viewers.
+    # Preserve the complete former JEI symbol contract, checking each symbol at
+    # its actual owning class, and verify exact delegation/creation references.
+    prefix='de/teamlapen/vampirism/client/compat/'
+    catalog=prefix+'viewer/RecipeCatalog'
+    jei_plugin=prefix+'jei/VampirismJeiPlugin'
+    adapter_symbols={'createHolyWaterBrewingRecipes','createBrewingRecipe'}
+    catalog_symbols=JEI_BREWING_SYMBOLS-adapter_symbols
+    entrypoints={'jei_mod_plugin':jei_plugin, 'emi':prefix+'emi/VampirismEmiPlugin',
+                 'rei_client':prefix+'rei/VampirismReiPlugin'}
+    for key,owner in entrypoints.items():
+        if mod.get('entrypoints',{}).get(key)!=[owner.replace('/','.')]:
+            raise AssertionError(f'wrong optional viewer entrypoint {key}')
+        if owner+'.class' not in names:
+            raise AssertionError('missing optional viewer plugin class '+owner)
+    if catalog+'.class' not in names:
+        raise AssertionError('missing shared recipe catalog '+catalog)
+    for owner,symbols in ((jei_plugin,adapter_symbols),(catalog,catalog_symbols)):
+        missing=sorted(symbols-class_utf8_constants(jar.read(owner+'.class')))
+        if missing:
+            raise AssertionError(f'required brewing descriptor symbols absent from {owner}: '+', '.join(missing))
+    required_refs={
+        'jei_mod_plugin': {
+            (catalog,'holyWater','()Ljava/util/List;'),
+            (jei_plugin,'createHolyWaterBrewingRecipes',
+             '(Lmezz/jei/api/recipe/vanilla/IVanillaRecipeFactory;)Ljava/util/List;'),
+            ('mezz/jei/api/recipe/vanilla/IVanillaRecipeFactory','createBrewingRecipe',
+             '(Ljava/util/List;Ljava/util/List;Lnet/minecraft/class_1799;Lnet/minecraft/class_2960;)Lmezz/jei/api/recipe/vanilla/IJeiBrewingRecipe;'),
+        },
+        'emi': {(catalog,'collect','(Lnet/minecraft/class_638;)Ljava/util/List;')},
+        'rei_client': {(catalog,'collect','(Lnet/minecraft/class_638;)Ljava/util/List;')},
+    }
+    for key,refs in required_refs.items():
+        missing=refs-class_method_references(jar.read(entrypoints[key]+'.class'))
+        if missing:
+            raise AssertionError(f'viewer {key} has missing exact recipe method references: {sorted(missing)}')
+    viewer_ids={'jei','emi','roughlyenoughitems'}
+    if viewer_ids & set(mod.get('depends',{})) or 'architectury' in mod.get('depends',{}):
+        raise AssertionError('optional recipe viewer or its library is a mandatory dependency')
+    if not viewer_ids <= set(mod.get('suggests',{})):
+        raise AssertionError('optional recipe viewer suggestions are missing')
+    common_entrypoints=set(mod.get('entrypoints',{}).get('main',[])+mod.get('entrypoints',{}).get('server',[]))
+    if {owner.replace('/','.') for owner in entrypoints.values()} & common_entrypoints:
+        raise AssertionError('client recipe viewer registered as a common/server entrypoint')
+    if any(name.startswith(('mezz/jei/','dev/emi/','me/shedaniel/rei/','dev/architectury/')) and name.endswith('.class')
+           for name in names):
+        raise AssertionError('compile-only recipe viewer API unexpectedly packaged')
+    print('PASS optional JEI brewing descriptor symbol contract (adapter and shared catalog)')
+    print('PASS optional JEI/EMI/REI entrypoint and shared recipe reference contract')
 
 def parse_target(value):
     m=re.fullmatch(r'L([^;]+);([^ (]+)(\(.*)',value)
@@ -287,12 +358,7 @@ def main():
                     if owner not in mixin_constants or name not in mixin_constants or desc not in mixin_constants:
                         raise AssertionError(f'remapped mixin shadow reference missing: {mixin} -> {owner}.{name}{desc}')
                     print(f'PASS {mixin} @Shadow -> {owner}.{name}{desc}')
-        jei_plugin='de/teamlapen/vampirism/client/compat/jei/VampirismJeiPlugin.class'
-        if jei_plugin not in names: raise AssertionError('missing optional JEI plugin class '+jei_plugin)
-        jei_symbols=class_utf8_constants(jar.read(jei_plugin))
-        missing=sorted(JEI_BREWING_SYMBOLS-jei_symbols)
-        if missing: raise AssertionError('JEI brewing descriptor symbols absent from plugin artifact: '+', '.join(missing))
-        print('PASS optional JEI brewing descriptor symbol contract')
+        verify_recipe_viewers(jar, names, mod)
     if mc is None:
         print('SKIP intermediary bytecode target resolution: Minecraft intermediary JAR is not cached')
         print('PASS common/client mixin artifact structure and refmap selectors')

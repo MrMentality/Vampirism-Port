@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 API = "https://api.modrinth.com/v2"
-USER_AGENT = "sqwiziiy-vampirism-release-uploader/1.0 (GitHub Actions)"
+USER_AGENT = "MrMentality-vampirism-release-uploader/1.0 (GitHub Actions)"
 MAX_READ_ATTEMPTS = 3
 
 

@@ -30,12 +30,14 @@ class DisguiseConfigContractTest {
                 "balance.vaDisguiseSuppressMovementSpeed",
                 "balance.vaDisguiseSuppressAttackDamage",
                 "balance.vaDisguiseSuppressAttackSpeed",
-                "balance.vaDisguiseSuppressNaturalArmor")));
+                "balance.vaDisguiseSuppressNaturalArmor",
+                "balance.vaDisguiseSuppressMaxHealth")));
 
         assertEquals("false", find(balance, "balance.vaDisguiseInfinite").formatDefault());
         for (String key : Set.of("balance.vaDisguiseMobsTreatAsHuman",
                 "balance.vaDisguiseSuppressMovementSpeed", "balance.vaDisguiseSuppressAttackDamage",
-                "balance.vaDisguiseSuppressAttackSpeed", "balance.vaDisguiseSuppressNaturalArmor")) {
+                "balance.vaDisguiseSuppressAttackSpeed", "balance.vaDisguiseSuppressNaturalArmor",
+                "balance.vaDisguiseSuppressMaxHealth")) {
             ConfigSetting<?> setting = balance.stream().filter(candidate -> candidate.key().equals(key)).findFirst().orElseThrow();
             assertEquals("true", setting.formatDefault(), key + " uses the owner-approved Immersive default");
             assertTrue(setting.restartScope().contains("per-world server config"), key + " is server-owned");
@@ -62,7 +64,8 @@ class DisguiseConfigContractTest {
                 "balance.vaDisguiseSuppressMovementSpeed",
                 "balance.vaDisguiseSuppressAttackDamage",
                 "balance.vaDisguiseSuppressAttackSpeed",
-                "balance.vaDisguiseSuppressNaturalArmor");
+                "balance.vaDisguiseSuppressNaturalArmor",
+                "balance.vaDisguiseSuppressMaxHealth");
         try {
             VampirismConfig.loadServerSettings(worldRoot);
             assertDisguiseBehaviorDefaults(true);
@@ -80,6 +83,7 @@ class DisguiseConfigContractTest {
             assertFalse(VampirismConfig.BALANCE.vaDisguiseSuppressAttackDamage.get());
             assertTrue(VampirismConfig.BALANCE.vaDisguiseSuppressAttackSpeed.get());
             assertTrue(VampirismConfig.BALANCE.vaDisguiseSuppressNaturalArmor.get());
+            assertTrue(VampirismConfig.BALANCE.vaDisguiseSuppressMaxHealth.get());
             String migrated = Files.readString(config);
             assertTrue(migrated.startsWith(legacyPartial), "migration appends without rewriting the existing prefix");
 
@@ -90,6 +94,7 @@ class DisguiseConfigContractTest {
             assertFalse(VampirismConfig.BALANCE.vaDisguiseSuppressAttackDamage.get());
             assertTrue(VampirismConfig.BALANCE.vaDisguiseSuppressAttackSpeed.get());
             assertTrue(VampirismConfig.BALANCE.vaDisguiseSuppressNaturalArmor.get());
+            assertTrue(VampirismConfig.BALANCE.vaDisguiseSuppressMaxHealth.get());
         } finally {
             VampirismConfig.resetServerSettings();
             try (var paths = Files.walk(worldRoot)) {
@@ -100,12 +105,59 @@ class DisguiseConfigContractTest {
         }
     }
 
+    @Test
+    void previousClassicConfigGetsNewDefaultWithoutChangingOldFlagsAndCanKeepExplicitFalse(
+            @org.junit.jupiter.api.io.TempDir Path root) throws Exception {
+        final String key = "balance.vaDisguiseSuppressMaxHealth";
+        Path world = root.resolve("classic");
+        Path config = world.resolve("serverconfig/vampirism-server.properties");
+        Files.createDirectories(config.getParent());
+        String previousClassic = "# preserved Classic settings from before RC9\n"
+                + "balance.vaDisguiseMobsTreatAsHuman=false\n"
+                + "balance.vaDisguiseSuppressMovementSpeed=false\n"
+                + "balance.vaDisguiseSuppressAttackDamage=false\n"
+                + "balance.vaDisguiseSuppressAttackSpeed=false\n"
+                + "balance.vaDisguiseSuppressNaturalArmor=false\n"
+                + "chatFactionColorMode=LEGACY\n";
+        Files.writeString(config, previousClassic);
+        try {
+            VampirismConfig.loadServerSettings(world);
+            assertFalse(VampirismConfig.BALANCE.vaDisguiseMobsTreatAsHuman.get());
+            assertFalse(VampirismConfig.BALANCE.vaDisguiseSuppressMovementSpeed.get());
+            assertFalse(VampirismConfig.BALANCE.vaDisguiseSuppressAttackDamage.get());
+            assertFalse(VampirismConfig.BALANCE.vaDisguiseSuppressAttackSpeed.get());
+            assertFalse(VampirismConfig.BALANCE.vaDisguiseSuppressNaturalArmor.get());
+            assertTrue(VampirismConfig.BALANCE.vaDisguiseSuppressMaxHealth.get(), "only the newly missing setting gets its own default");
+            String migrated = Files.readString(config);
+            assertTrue(migrated.startsWith(previousClassic));
+            assertEquals(1L, migrated.lines().filter(line -> line.equals(key + "=true")).count());
+            VampirismConfig.loadServerSettings(world);
+            assertEquals(migrated, Files.readString(config));
+
+            String chosenClassic = migrated.replace(key + "=true", key + "=false");
+            Files.writeString(config, chosenClassic);
+            VampirismConfig.loadServerSettings(world);
+            assertDisguiseBehaviorDefaults(false);
+            assertEquals(chosenClassic, Files.readString(config), "an explicit false is preserved on disk");
+
+            VampirismConfig.loadServerSettings(root.resolve("fresh"));
+            assertDisguiseBehaviorDefaults(true);
+            VampirismConfig.loadServerSettings(world);
+            assertDisguiseBehaviorDefaults(false);
+            assertEquals(chosenClassic, Files.readString(config));
+        } finally {
+            VampirismConfig.resetServerSettings();
+        }
+        assertTrue(VampirismConfig.BALANCE.vaDisguiseSuppressMaxHealth.get(), "reset cannot leak one world's opt-out into another world");
+    }
+
     private static void assertDisguiseBehaviorDefaults(boolean expected) {
         assertEquals(expected, VampirismConfig.BALANCE.vaDisguiseMobsTreatAsHuman.get());
         assertEquals(expected, VampirismConfig.BALANCE.vaDisguiseSuppressMovementSpeed.get());
         assertEquals(expected, VampirismConfig.BALANCE.vaDisguiseSuppressAttackDamage.get());
         assertEquals(expected, VampirismConfig.BALANCE.vaDisguiseSuppressAttackSpeed.get());
         assertEquals(expected, VampirismConfig.BALANCE.vaDisguiseSuppressNaturalArmor.get());
+        assertEquals(expected, VampirismConfig.BALANCE.vaDisguiseSuppressMaxHealth.get());
         assertTrue(VampirismConfig.BALANCE.vaDisguiseEnabled.get());
         assertEquals(60, VampirismConfig.BALANCE.vaDisguiseDuration.get());
         assertEquals(60, VampirismConfig.BALANCE.vaDisguiseCooldown.get());
@@ -119,9 +171,11 @@ class DisguiseConfigContractTest {
         int end = readme.indexOf("## Support", start);
         assertTrue(start >= 0 && end > start, "the public README contains a bounded disguise preset section");
         String section = readme.substring(start, end);
-        assertTrue(section.contains("Older partial config files receive `true` only for these five keys when they are first added"));
+        assertTrue(section.contains("Older partial config files receive `true` for each missing behavior key"));
         assertTrue(section.contains("a saved `false` remains `false`"));
-        assertTrue(section.contains("The five behavior keys are independent of the six optional chat/TAB display modes."));
+        assertTrue(section.contains("The six behavior keys are independent of the six optional chat/TAB display modes."));
+        assertTrue(section.contains("including a previous Classic config, receives `true`"));
+        assertTrue(section.contains("Set the new key to `false` to keep all Classic behavior flags disabled."));
         Matcher matcher = Pattern.compile("```properties\\R(.*?)\\R```", Pattern.DOTALL).matcher(section);
         List<Properties> presets = new java.util.ArrayList<>();
         while (matcher.find()) {
@@ -136,13 +190,15 @@ class DisguiseConfigContractTest {
                 "balance.vaDisguiseSuppressMovementSpeed", "false",
                 "balance.vaDisguiseSuppressAttackDamage", "false",
                 "balance.vaDisguiseSuppressAttackSpeed", "false",
-                "balance.vaDisguiseSuppressNaturalArmor", "false");
+                "balance.vaDisguiseSuppressNaturalArmor", "false",
+                "balance.vaDisguiseSuppressMaxHealth", "false");
         Map<String, String> balanceImmersive = Map.of(
                 "balance.vaDisguiseMobsTreatAsHuman", "true",
                 "balance.vaDisguiseSuppressMovementSpeed", "true",
                 "balance.vaDisguiseSuppressAttackDamage", "true",
                 "balance.vaDisguiseSuppressAttackSpeed", "true",
-                "balance.vaDisguiseSuppressNaturalArmor", "true");
+                "balance.vaDisguiseSuppressNaturalArmor", "true",
+                "balance.vaDisguiseSuppressMaxHealth", "true");
         Map<String, String> displayClassic = Map.of(
                 "chatFactionColorMode", "LEGACY", "chatFactionPrefixMode", "NEVER",
                 "chatLordPrefixMode", "LEGACY", "tabFactionColorMode", "NEVER",
@@ -162,15 +218,17 @@ class DisguiseConfigContractTest {
         assertEquals(Set.of(
                 "balance.vaDisguiseMobsTreatAsHuman", "balance.vaDisguiseSuppressMovementSpeed",
                 "balance.vaDisguiseSuppressAttackDamage", "balance.vaDisguiseSuppressAttackSpeed",
-                "balance.vaDisguiseSuppressNaturalArmor", "chatFactionColorMode", "chatFactionPrefixMode",
+                "balance.vaDisguiseSuppressNaturalArmor", "balance.vaDisguiseSuppressMaxHealth",
+                "chatFactionColorMode", "chatFactionPrefixMode",
                 "chatLordPrefixMode", "tabFactionColorMode", "tabFactionPrefixMode", "tabLordPrefixMode"),
-                presets.get(0).stringPropertyNames(), "Classic contains exactly its five behavior flags and six display modes");
+                presets.get(0).stringPropertyNames(), "Classic contains exactly its six behavior flags and six display modes");
         assertEquals(Set.of(
                 "balance.vaDisguiseMobsTreatAsHuman", "balance.vaDisguiseSuppressMovementSpeed",
                 "balance.vaDisguiseSuppressAttackDamage", "balance.vaDisguiseSuppressAttackSpeed",
-                "balance.vaDisguiseSuppressNaturalArmor", "chatFactionColorMode", "chatFactionPrefixMode",
+                "balance.vaDisguiseSuppressNaturalArmor", "balance.vaDisguiseSuppressMaxHealth",
+                "chatFactionColorMode", "chatFactionPrefixMode",
                 "chatLordPrefixMode", "tabFactionColorMode", "tabFactionPrefixMode", "tabLordPrefixMode"),
-                presets.get(1).stringPropertyNames(), "Immersive contains exactly its five behavior flags and six display modes");
+                presets.get(1).stringPropertyNames(), "Immersive contains exactly its six behavior flags and six display modes");
         assertEquals(Set.of("chatFactionColorMode", "chatFactionPrefixMode", "chatLordPrefixMode",
                         "tabFactionColorMode", "tabFactionPrefixMode", "tabLordPrefixMode"),
                 presets.get(2).stringPropertyNames(), "the all-hidden alternative contains only the six display modes");

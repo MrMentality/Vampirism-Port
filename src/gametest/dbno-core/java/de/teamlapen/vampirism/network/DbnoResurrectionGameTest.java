@@ -1,8 +1,9 @@
 package de.teamlapen.vampirism.network;
 
-import com.mojang.authlib.GameProfile;
 import de.teamlapen.vampirism.api.VReference;
 import de.teamlapen.vampirism.core.ModAttributes;
+import de.teamlapen.vampirism.gametest.support.FixtureFields;
+import de.teamlapen.vampirism.gametest.support.GameTestFixtures;
 import de.teamlapen.vampirism.core.ModStats;
 import de.teamlapen.vampirism.core.VampirismComponentKeys;
 import de.teamlapen.vampirism.entity.factions.FactionPlayerHandler;
@@ -11,24 +12,17 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.Connection;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.level.GameType;
 
-import java.util.UUID;
 
 /** Exercises the registered server input handler with a ticking, registered survival player fixture. */
 public final class DbnoResurrectionGameTest {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 120)
     public void serverboundResurrectAppliesOnceAfterActualTimerExpiry(GameTestHelper helper) {
-        ServerPlayer player = new ServerPlayer(helper.getLevel().getServer(), helper.getLevel(),
-                new GameProfile(UUID.randomUUID(), "dbno-resurrection"));
-        helper.getLevel().getServer().getPlayerList().placeNewPlayer(
-                new Connection(PacketFlow.SERVERBOUND), player);
-        player.setGameMode(GameType.SURVIVAL);
+        ServerPlayer player = GameTestFixtures.player(helper, GameType.SURVIVAL);
         FactionPlayerHandler faction = FactionPlayerHandler.getOpt(player).orElseThrow();
         helper.assertTrue(faction.setFactionAndLevel(VReference.VAMPIRE_FACTION, 1),
                 "the registered production faction transition must succeed");
@@ -44,7 +38,7 @@ public final class DbnoResurrectionGameTest {
         int initialResurrections = player.getStats().getValue(Stats.CUSTOM.get(ModStats.resurrected));
 
         helper.runAfterDelay(61, () -> {
-            helper.assertTrue(Integer.parseInt(readSpawnProtection(player)) <= 0,
+            helper.assertTrue(FixtureFields.getInt(player, ServerPlayer.class, "spawnInvulnerableTime", "field_13998") <= 0,
                     "the registered survival player must naturally finish spawn protection");
             helper.assertTrue(player.hurt(helper.getLevel().damageSources().magic(), 20.0F),
                     "registered ordinary damage must be accepted");
@@ -86,18 +80,4 @@ public final class DbnoResurrectionGameTest {
         });
     }
 
-    private static String readSpawnProtection(ServerPlayer player) {
-        for (Class<?> type = player.getClass(); type != null; type = type.getSuperclass()) {
-            try {
-                var field = type.getDeclaredField("spawnInvulnerableTime");
-                field.setAccessible(true);
-                return String.valueOf(field.getInt(player));
-            } catch (NoSuchFieldException ignored) {
-                // Continue through the mapped player hierarchy.
-            } catch (ReflectiveOperationException | RuntimeException error) {
-                return "unavailable:" + error.getClass().getSimpleName();
-            }
-        }
-        return "unavailable";
-    }
 }

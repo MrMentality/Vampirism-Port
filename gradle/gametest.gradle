@@ -13,6 +13,9 @@ if ([suiteIds, sourceSetNames, modIds, runConfigNames].any { values -> values.to
     throw new GradleException('GameTest suite IDs, source sets, mod IDs, and Loom run names must be unique')
 }
 
+def sharedFixtureSuites = ['dbno-core', 'entity-mechanics', 'disguise-identity', 'villager-ai',
+                           'villager-professions', 'weapon-table'] as Set
+
 gameTestSuites.each { suite ->
     if (!(suite.group in ['selected', 'separate'])) {
         throw new GradleException("Unknown GameTest group '${suite.group}' for '${suite.id}'")
@@ -22,7 +25,9 @@ gameTestSuites.each { suite ->
     }
 
     def gameTestSourceSet = sourceSets.create(suite.sourceSet) {
-        java.setSrcDirs([file(suite.javaDir)])
+        java.setSrcDirs(sharedFixtureSuites.contains(suite.id)
+                ? [file(suite.javaDir), file('src/gametest/support/java')]
+                : [file(suite.javaDir)])
         resources.setSrcDirs([file(suite.resourcesDir)])
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath

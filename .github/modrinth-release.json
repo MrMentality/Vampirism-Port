@@ -1,5 +1,5 @@
 {
-  "github_repository": "sqwiziiy/Vampirism-Port",
+  "github_repository": "MrMentality/Vampirism-Port",
   "project_id": "zzuNkG1Z",
   "mod_id": "vampirism_port",
   "version_property": "mod_version",
@@ -10,7 +10,10 @@
     {"project_id": "kkmrDlKT", "dependency_type": "required"},
     {"project_id": "dEn7TIxw", "dependency_type": "optional"},
     {"project_id": "mOgUt4GM", "dependency_type": "optional"},
-    {"project_id": "9s6osm5g", "dependency_type": "optional"}
+    {"project_id": "9s6osm5g", "dependency_type": "optional"},
+    {"project_id": "u6dRKJwZ", "dependency_type": "optional"},
+    {"project_id": "fRiHVvU7", "dependency_type": "optional"},
+    {"project_id": "nfn13YXA", "dependency_type": "optional"}
   ],
   "allow_auto_channel": true,
   "versions_that_must_already_exist": ["1.10.15-rc.3"]

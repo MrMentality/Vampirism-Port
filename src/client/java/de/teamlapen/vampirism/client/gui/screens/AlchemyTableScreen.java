@@ -1,5 +1,7 @@
 package de.teamlapen.vampirism.client.gui.screens;
 
+import de.teamlapen.vampirism.client.compat.viewer.RecipeAreaScreen;
+
 import de.teamlapen.vampirism.inventory.AlchemyTableMenu;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -9,7 +11,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import org.jetbrains.annotations.NotNull;
 
-public class AlchemyTableScreen extends AbstractContainerScreen<AlchemyTableMenu> {
+public class AlchemyTableScreen extends AbstractContainerScreen<AlchemyTableMenu> implements RecipeAreaScreen {
 
     private static final ResourceLocation TEXTURE = new ResourceLocation("vampirism", "textures/gui/container/alchemy_table.png");
 
@@ -55,4 +57,7 @@ public class AlchemyTableScreen extends AbstractContainerScreen<AlchemyTableMenu
         }
         graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
+
+    @Override public int viewerLeft(){return this.leftPos;}
+    @Override public int viewerTop(){return this.topPos;}
 }

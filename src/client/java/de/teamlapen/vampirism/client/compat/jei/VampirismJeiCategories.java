@@ -33,6 +33,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
 import net.minecraft.world.level.material.Fluid;
 import org.jetbrains.annotations.NotNull;
 
@@ -124,10 +125,8 @@ final class VampirismJeiCategories {
         public void setRecipe(IRecipeLayoutBuilder builder, AlchemyTableRecipe recipe, IFocusGroup focuses) {
             builder.addSlot(RecipeIngredientRole.INPUT, 4, 13).addIngredients(recipe.getInput());
             builder.addSlot(RecipeIngredientRole.INPUT, 44, 4).addIngredients(recipe.getIngredient());
-            builder.addSlot(RecipeIngredientRole.INPUT, 68, 4).addIngredients(recipe.getIngredient());
             builder.addSlot(RecipeIngredientRole.OUTPUT, 101, 60).addItemStack(recipe.getResultItem(Minecraft.getInstance().level.registryAccess()));
-            builder.addSlot(RecipeIngredientRole.OUTPUT, 129, 32).addItemStack(recipe.getResultItem(Minecraft.getInstance().level.registryAccess()));
-            builder.addSlot(RecipeIngredientRole.INPUT, 23, 57).addItemStack(new ItemStack(Items.BLAZE_POWDER));
+            builder.addSlot(RecipeIngredientRole.CATALYST, 23, 57).addItemStack(new ItemStack(Items.BLAZE_POWDER));
         }
 
         @Override
@@ -144,6 +143,7 @@ final class VampirismJeiCategories {
                 RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
             }
             List<Component> lines = new ArrayList<>();
+            lines.add(Component.translatable("viewer.vampirism.alchemy_batch"));
             lines.add(Component.translatable("jei.vampirism.brew_time", 600));
             lines.add(Component.translatable("jei.vampirism.blaze_powder_fuel", 20));
             for (ISkill<?> skill : recipe.getRequiredSkills()) lines.add(Component.translatable("jei.vampirism.required_skill", skill.getName()));
@@ -267,9 +267,7 @@ final class VampirismJeiCategories {
 
         @Override
         public void setRecipe(IRecipeLayoutBuilder builder, JeiPotionMix recipe, IFocusGroup focuses) {
-            builder.addSlot(RecipeIngredientRole.INPUT, 39, 53).addItemStack(recipe.getPotionInput());
             builder.addSlot(RecipeIngredientRole.INPUT, 61, 53).addItemStack(recipe.getPotionInput());
-            builder.addSlot(RecipeIngredientRole.INPUT, 83, 53).addItemStack(recipe.getPotionInput());
             builder.addSlot(RecipeIngredientRole.INPUT, 61, 2).addItemStacks(recipe.getReagent1());
             builder.addSlot(RecipeIngredientRole.INPUT, 36, 10).addItemStacks(recipe.getReagent2());
             builder.addSlot(RecipeIngredientRole.OUTPUT, 105, 15).addItemStack(recipe.getPotionOutput()).setOutputSlotBackground();
@@ -278,6 +276,7 @@ final class VampirismJeiCategories {
         @Override
         public void draw(JeiPotionMix recipe, IRecipeSlotsView slots, GuiGraphics graphics, double mouseX, double mouseY) {
             List<Component> lines = new ArrayList<>();
+            lines.add(Component.translatable("viewer.vampirism.potion_batch"));
             var original = recipe.getOriginal();
             if (original.durable && original.concentrated) lines.add(HunterSkills.CONCENTRATED_DURABLE_BREWING.getName());
             else if (original.durable) lines.add(HunterSkills.DURABLE_BREWING.getName());
@@ -335,6 +334,22 @@ final class VampirismJeiCategories {
             task.getDescription().ifPresent(lines::add);
             for (var unlocker : task.getUnlocker()) lines.add(unlocker.getDescription());
             drawLines(graphics, lines, getBackground().getWidth() - 4);
+        }
+    }
+
+    /** Dynamic NBT examples: distinct category prevents JEMI from treating them as static craft-tree recipes. */
+    static final class OilCrafting extends Base<ShapelessRecipe> {
+        OilCrafting(IGuiHelper helper) {
+            super(helper, Component.translatable("viewer.vampirism.category.oil_crafting"), new ItemStack(ModItems.OIL_BOTTLE), 140, 62);
+        }
+        @Override public RecipeType<ShapelessRecipe> getRecipeType(){return VampirismJeiPlugin.OIL;}
+        @Override public void setRecipe(IRecipeLayoutBuilder builder,ShapelessRecipe recipe,IFocusGroup focuses){
+            int x=17;
+            for(var ingredient:recipe.getIngredients()){
+                builder.addSlot(RecipeIngredientRole.INPUT,x,16).addIngredients(ingredient);
+                x+=20;
+            }
+            builder.addSlot(RecipeIngredientRole.OUTPUT,103,16).addItemStack(recipe.getResultItem(Minecraft.getInstance().level.registryAccess())).setOutputSlotBackground();
         }
     }
 

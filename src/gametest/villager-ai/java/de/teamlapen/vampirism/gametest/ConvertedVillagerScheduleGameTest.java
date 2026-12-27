@@ -1,6 +1,10 @@
 package de.teamlapen.vampirism.gametest;
 
 import de.teamlapen.vampirism.core.ModEntities;
+import de.teamlapen.vampirism.gametest.support.GameTestFixtures;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import de.teamlapen.vampirism.core.ModBlocks;
 import de.teamlapen.vampirism.core.ModVillage;
 import de.teamlapen.vampirism.entity.converted.ConvertedVillagerEntity;
@@ -30,16 +34,17 @@ public final class ConvertedVillagerScheduleGameTest {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, batch = "rc1_villager_schedule_lifecycle", timeoutTicks = 320)
     public void convertedVillagerProfessionRefreshSleepWakeAndScheduleMatchForge(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        BlockPos floor = prepareFloor(helper, level);
+        Arena arena = new Arena(helper);
+        BlockPos floor = arena.floor;
         BlockPos bedFoot = floor.offset(4, 1, 4);
         BlockPos bedHead = bedFoot.relative(Direction.EAST);
         BlockPos jobSite = floor.offset(10, 1, 4);
         BlockState footState = Blocks.RED_BED.defaultBlockState()
                 .setValue(BedBlock.FACING, Direction.EAST)
                 .setValue(BedBlock.PART, BedPart.FOOT);
-        level.setBlock(bedFoot, footState, 3);
-        level.setBlock(bedHead, footState.setValue(BedBlock.PART, BedPart.HEAD), 3);
-        level.setBlock(jobSite, Blocks.COMPOSTER.defaultBlockState(), 3);
+        arena.set(bedFoot, footState);
+        arena.set(bedHead, footState.setValue(BedBlock.PART, BedPart.HEAD));
+        arena.set(jobSite, Blocks.COMPOSTER.defaultBlockState());
         level.setDayTime(6000L);
 
         ConvertedVillagerEntity converted = createConverted(helper, level, floor.offset(7, 1, 4));
@@ -66,6 +71,9 @@ public final class ConvertedVillagerScheduleGameTest {
         helper.runAfterDelay(100, () -> {
             helper.assertTrue(converted.getBrain().getActiveNonCoreActivity().orElse(null) == Activity.REST,
                     "adult converted villager must be in REST during daytime schedule");
+            helper.assertTrue(level.getPoiManager().getType(bedHead).filter(poi -> poi.is(PoiTypes.HOME)).isPresent()
+                            && level.getPoiManager().getType(jobSite).filter(poi -> poi.is(PoiTypes.FARMER)).isPresent(),
+                    "isolated bed head and job site remain real registered POIs");
             BlockState currentFoot = level.getBlockState(bedFoot);
             BlockState currentHead = level.getBlockState(bedHead);
             String sleepState = "dayTime=" + (level.getDayTime() % 24000L)
@@ -112,9 +120,10 @@ public final class ConvertedVillagerScheduleGameTest {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, batch = "rc1_villager_brain_nbt_reload", timeoutTicks = 180)
     public void entityNbtReloadRestoresConvertedScheduleAndHostileSensor(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        BlockPos floor = prepareFloor(helper, level);
+        Arena arena = new Arena(helper);
+        BlockPos floor = arena.floor;
         BlockPos jobSite = floor.offset(10, 1, 4);
-        level.setBlock(jobSite, ModBlocks.TOTEM_TOP_VAMPIRISM_VAMPIRE.defaultBlockState(), 3);
+        arena.set(jobSite, ModBlocks.TOTEM_TOP_VAMPIRISM_VAMPIRE.defaultBlockState());
 
         ConvertedVillagerEntity original = createConverted(helper, level, floor.offset(3, 1, 3));
         original.setVillagerData(original.getVillagerData().setProfession(ModVillage.VAMPIRE_EXPERT));
@@ -129,6 +138,7 @@ public final class ConvertedVillagerScheduleGameTest {
                 "normal entity NBT load must reconstruct the registered converted-villager type");
         ConvertedVillagerEntity reloaded = (ConvertedVillagerEntity) reloadedEntity;
         helper.assertTrue(level.addFreshEntity(reloaded), "NBT-reloaded converted villager must rejoin the test level");
+        GameTestFixtures.cleanUp(helper, reloaded);
         Mob zombie = createStationaryZombie(helper, level, floor.offset(4, 1, 3));
 
         helper.runAfterDelay(40, () -> {
@@ -147,18 +157,39 @@ public final class ConvertedVillagerScheduleGameTest {
         helper.assertTrue(converted != null, "registered vampirism:villager_converted must create a real entity");
         converted.setPos(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
         helper.assertTrue(level.addFreshEntity(converted), "converted-villager Brain must tick in the server level");
+        GameTestFixtures.cleanUp(helper, converted);
         return converted;
     }
 
-    private static BlockPos prepareFloor(GameTestHelper helper, ServerLevel level) {
-        BlockPos floor = helper.absolutePos(BlockPos.ZERO);
-        for (int x = 0; x <= 12; x++) {
-            for (int z = 0; z <= 8; z++) {
-                level.setBlock(floor.offset(x, 0, z), Blocks.STONE.defaultBlockState(), 3);
-                level.setBlock(floor.offset(x, 4, z), Blocks.STONE.defaultBlockState(), 3);
+    private static final class Arena {
+        final ServerLevel level;
+        final BlockPos floor;
+        final Map<BlockPos, BlockState> prior = new LinkedHashMap<>();
+        Arena(GameTestHelper helper) {
+            level = helper.getLevel();
+            floor = helper.absolutePos(new BlockPos(0, 100, 0));
+            long oldTime = level.getDayTime();
+            GameTestFixtures.onFinish(helper, () -> {
+                var entries = new java.util.ArrayList<>(prior.entrySet());
+                java.util.Collections.reverse(entries);
+                entries.forEach(entry -> level.setBlock(entry.getKey(), entry.getValue(), 3));
+                level.setDayTime(oldTime);
+            });
+            for (int x = 0; x <= 12; x++) {
+                for (int z = 0; z <= 8; z++) {
+                    set(floor.offset(x, 0, z), Blocks.STONE.defaultBlockState());
+                    set(floor.offset(x, 4, z), Blocks.STONE.defaultBlockState());
+                    for (int y = 1; y < 4; y++) {
+                        set(floor.offset(x, y, z), x == 0 || z == 0 || x == 12 || z == 8
+                                ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+                    }
+                }
             }
         }
-        return floor;
+        void set(BlockPos pos, BlockState state) {
+            prior.putIfAbsent(pos, level.getBlockState(pos));
+            level.setBlock(pos, state, 3);
+        }
     }
 
     private static Mob createStationaryZombie(GameTestHelper helper, ServerLevel level, BlockPos pos) {
@@ -168,6 +199,7 @@ public final class ConvertedVillagerScheduleGameTest {
         zombie.setPersistenceRequired();
         zombie.setPos(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
         helper.assertTrue(level.addFreshEntity(zombie), "NBT sensor control must join the server level");
+        GameTestFixtures.cleanUp(helper, zombie);
         return zombie;
     }
 }

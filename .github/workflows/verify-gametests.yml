@@ -1,0 +1,74 @@
+name: Verify all GameTests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gametests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gametest-shards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Verify GameTest evidence tooling
+        run: python3 gradle/test-gametest-evidence.py
+      - name: Run isolated GameTest shard
+        run: >-
+          python3 gradle/run-gametests.py all --online --shard-count 6
+          --shard-index ${{ matrix.shard }}
+          --evidence-root Reports/runtime-evidence/ci-shard-${{ matrix.shard }}
+      - name: Preserve reports and runner evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gametest-shard-${{ matrix.shard }}
+          path: |
+            Reports/runtime-evidence/ci-shard-${{ matrix.shard }}/run-command.json
+            Reports/runtime-evidence/ci-shard-${{ matrix.shard }}/run-summary.json
+            Reports/runtime-evidence/ci-shard-${{ matrix.shard }}/processes.json
+            Reports/runtime-evidence/ci-shard-${{ matrix.shard }}/gradle-aggregate.log
+            Reports/runtime-evidence/ci-shard-${{ matrix.shard }}/reports/*.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  all-gametests:
+    name: All GameTest IDs passed
+    needs: gametest-shards
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: gametest-shard-*
+          path: Reports/ci-gametest-artifacts
+      - name: Require complete runtime and XML evidence
+        run: python3 gradle/verify-gametest-evidence.py Reports/ci-gametest-artifacts --shard-count 6
+      - name: Require successful shard jobs
+        env:
+          SHARD_RESULT: ${{ needs.gametest-shards.result }}
+        run: test "$SHARD_RESULT" = success

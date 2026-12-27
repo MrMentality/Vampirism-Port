@@ -7,7 +7,7 @@
   "authors": [
     "maxanier",
     "cheaterpaul",
-    "Mentality (sqwiziiy)"
+    "MrMentality"
   ],
   "contributors": [
     "1LiterZinalco (triage/textures/models)",
@@ -18,9 +18,9 @@
     "Matheo (lore)"
   ],
   "contact": {
-    "homepage": "https://github.com/sqwiziiy/Vampirism-Port",
-    "issues": "https://github.com/sqwiziiy/Vampirism-Port/issues",
-    "sources": "https://github.com/sqwiziiy/Vampirism-Port"
+    "homepage": "https://github.com/MrMentality/Vampirism-Port",
+    "issues": "https://github.com/MrMentality/Vampirism-Port/issues",
+    "sources": "https://github.com/MrMentality/Vampirism-Port"
   },
   "license": [
     "GPL-3.0-only",
@@ -48,6 +48,12 @@
     ],
     "jei_mod_plugin": [
       "de.teamlapen.vampirism.client.compat.jei.VampirismJeiPlugin"
+    ],
+    "emi": [
+      "de.teamlapen.vampirism.client.compat.emi.VampirismEmiPlugin"
+    ],
+    "rei_client": [
+      "de.teamlapen.vampirism.client.compat.rei.VampirismReiPlugin"
     ],
     "cardinal-components-entity": [
       "de.teamlapen.vampirism.core.VampirismComponents"
@@ -92,6 +98,8 @@
   },
   "suggests": {
     "jei": "*",
+    "emi": "*",
+    "roughlyenoughitems": "*",
     "jade": "*",
     "fabric-permissions-api-v0": "*"
   }

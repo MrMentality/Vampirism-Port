@@ -534,6 +534,7 @@ public class VampirismConfig {
         public final ConfigValue<Boolean> vaDisguiseSuppressAttackDamage = new ConfigValue<>(true);
         public final ConfigValue<Boolean> vaDisguiseSuppressAttackSpeed = new ConfigValue<>(true);
         public final ConfigValue<Boolean> vaDisguiseSuppressNaturalArmor = new ConfigValue<>(true);
+        public final ConfigValue<Boolean> vaDisguiseSuppressMaxHealth = new ConfigValue<>(true);
         
         public final ConfigValue<Boolean> vaHissingEnabled = new ConfigValue<>(true);
         public final ConfigValue<Integer> vaHissingCooldown = new ConfigValue<>(60);

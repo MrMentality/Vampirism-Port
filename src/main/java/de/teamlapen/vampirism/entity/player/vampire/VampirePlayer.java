@@ -292,7 +292,7 @@ public class VampirePlayer implements IVampirePlayer, AutoSyncedComponent, IPlay
         specialAttributes.disguisedAs = null;
         if (!player.level().isClientSide()) {
             skillHandler.refreshDisguisePassiveModifiers();
-            applyLevelModifiersA(getLevel());
+            applyLevelModifiersA(getLevel(), true);
             updateNaturalArmor(getLevel());
         }
     }
@@ -300,6 +300,9 @@ public class VampirePlayer implements IVampirePlayer, AutoSyncedComponent, IPlay
     public static boolean isDisguisePassiveAttributeSuppressed(Player player, Attribute attribute) {
         IVampirePlayer vampire = VampirismComponentKeys.VAMPIRE_PLAYER.getNullable(player);
         if (vampire == null || !vampire.isDisguised()) return false;
+        // MAX_HEALTH is deliberately not exposed through this generic passive-skill
+        // predicate: the option suppresses only our level-progression UUID, never
+        // equipment/refinements or a third-party skill's health modifier.
         return attribute == Attributes.MOVEMENT_SPEED && VampirismConfig.BALANCE.vaDisguiseSuppressMovementSpeed.get()
                 || attribute == Attributes.ATTACK_DAMAGE && VampirismConfig.BALANCE.vaDisguiseSuppressAttackDamage.get()
                 || attribute == Attributes.ATTACK_SPEED && VampirismConfig.BALANCE.vaDisguiseSuppressAttackSpeed.get()
@@ -1254,6 +1257,17 @@ public class VampirePlayer implements IVampirePlayer, AutoSyncedComponent, IPlay
             return;
         }
         actionHandler.reactivateActiveActions();
+        if (!isRemote() && getLevel() > 0) {
+            // NBT loads the action timer and visual disguise flag separately. Active
+            // timers already ran their reactivation callback above. Repair only
+            // stale saved disguise flags; do not heal ordinary login data.
+            boolean activeDisguise = VampireActions.DISGUISE_VAMPIRE != null
+                    && actionHandler.isActionActive(VampireActions.DISGUISE_VAMPIRE);
+            if (!activeDisguise && isDisguised()) {
+                setDisguiseActive(false);
+                syncToClients();
+            }
+        }
         if (getLevel() > 0 && player instanceof ServerPlayer serverPlayer) {
             hotfix3Debug("playerdata_conversion_guard path=login action=defer_sunscreen result=pass");
             serverPlayer.getServer().execute(() -> {
@@ -2063,18 +2077,11 @@ public class VampirePlayer implements IVampirePlayer, AutoSyncedComponent, IPlay
      * - ATTACK_DAMAGE: +1 at level 7, +2 at level 14
      */
     private void applyLevelModifiersA(int level) {
-        LevelAttributeModifier.applyModifier(
-            player,
-            Attributes.MAX_HEALTH,
-            "Vampire",
-            level,
-            getMaxLevel(),
-            VampirismConfig.BALANCE.vpHealthMaxMod.get(),
-            0.5,
-            AttributeModifier.Operation.ADDITION,
-            true
-        );
-        
+        applyLevelModifiersA(level, false);
+    }
+
+    private void applyLevelModifiersA(int level, boolean preserveHealthFraction) {
+        applyLevelHealthModifier(level, preserveHealthFraction);
         LevelAttributeModifier.applyModifier(
             player,
             ModAttributes.BLOOD_EXHAUSTION,
@@ -2098,6 +2105,42 @@ public class VampirePlayer implements IVampirePlayer, AutoSyncedComponent, IPlay
                 );
             }
         }
+    }
+
+    /** Suppress only the level modifier; unrelated MAX_HEALTH UUIDs and base value remain intact. */
+    private void applyLevelHealthModifier(int level, boolean preserveHealthFraction) {
+        float previousHealth = player.getHealth();
+        float previousMax = player.getMaxHealth();
+        // The activation callback runs before ActionHandler inserts the timer;
+        // level changes/respawn copies outside that callback must also have an
+        // active action, so a stale saved flag cannot suppress the respawn bonus.
+        boolean activeDisguise = isDisguised() && (preserveHealthFraction || (VampireActions.DISGUISE_VAMPIRE != null
+                && actionHandler.isActionActive(VampireActions.DISGUISE_VAMPIRE)));
+        int healthLevel = activeDisguise && VampirismConfig.BALANCE.vaDisguiseSuppressMaxHealth.get() ? 0 : level;
+        AttributeInstance healthAttribute = player.getAttribute(Attributes.MAX_HEALTH);
+        if (healthAttribute == null) return;
+        AttributeModifier existing = healthAttribute.getModifier(LevelAttributeModifier.getUUID(Attributes.MAX_HEALTH));
+        // The registry UUID is shared by the faction level modifier helper. A
+        // disguise toggle or stale former-faction cleanup must not remove or
+        // replace a different owner's modifier at that UUID. Normal positive
+        // vampire level progression keeps the existing replacement semantics.
+        if (existing != null && (healthLevel <= 0 || preserveHealthFraction)
+                && !existing.getName().equals(Attributes.MAX_HEALTH.getDescriptionId() + " Vampire Boost")) return;
+        LevelAttributeModifier.applyModifier(
+                player, Attributes.MAX_HEALTH, "Vampire", healthLevel, getMaxLevel(),
+                VampirismConfig.BALANCE.vpHealthMaxMod.get(), 0.5,
+                AttributeModifier.Operation.ADDITION, true);
+        float updatedMax = player.getMaxHealth();
+        // Ordinary faction/level progression retains its historical behavior. Only
+        // disguise transitions (including reactivation) preserve relative health.
+        if (!preserveHealthFraction || level <= 0 || previousMax == updatedMax) return;
+        // Never revive a dead player, inflate DBNO's fixed 0.5 HP, or interfere
+        // with the pending death-on-logout/return path. Clamp only if necessary.
+        if (!player.isAlive() || player.deathTime > 0 || isDBNO() || wasDBNO || forcingDbnoDeath) {
+            if (previousHealth > updatedMax) player.setHealth(updatedMax);
+            return;
+        }
+        player.setHealth(DisguiseHealthPolicy.preserveFraction(previousHealth, previousMax, updatedMax));
     }
 
     /**

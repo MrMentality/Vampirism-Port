@@ -258,25 +258,35 @@ public class PotionTableBlockEntity extends BaseContainerBlockEntity implements 
     private void brewPotions() {
         ItemStack ingredient = items.get(2);
         ItemStack extraIngredient = items.get(1);
+        ItemStack beforeMain = ingredient.copy();
+        ItemStack beforeExtra = extraIngredient.copy();
         var recipes = VampirismAPI.extendedBrewingRecipeRegistry();
         int[] outputSlots = capabilities.isMultiTaskBrewing() ? OUTPUT_SLOTS_EXTENDED : OUTPUT_SLOTS;
         boolean brewed = recipes.brewPotions(items, ingredient, extraIngredient, capabilities, outputSlots, true);
         if (!brewed) brewed = recipes.brewPotions(items, ingredient, extraIngredient, capabilities, outputSlots, false);
         if (!brewed) return;
 
-        returnCraftingRemainder(ingredient, 2);
-        returnCraftingRemainder(extraIngredient, 1);
+        returnCraftingRemainders(beforeMain, ingredient, 2);
+        returnCraftingRemainders(beforeExtra, extraIngredient, 1);
         level.playSound(null, worldPosition, ModSounds.POTION_TABLE_CRAFTING, SoundSource.BLOCKS, 1.0F, 1.0F);
         level.levelEvent(1035, worldPosition, 0);
     }
 
-    private void returnCraftingRemainder(ItemStack ingredient, int slot) {
-        Item item = ingredient.getItem();
-        if (!item.hasCraftingRemainingItem()) return;
-        ItemStack remainder = new ItemStack(item.getCraftingRemainingItem());
-        if (ingredient.isEmpty()) items.set(slot, remainder);
-        else if (level != null && !level.isClientSide) {
-            Containers.dropItemStack(level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), remainder);
+    private void returnCraftingRemainders(ItemStack before, ItemStack after, int slot) {
+        int consumed = before.getCount() - after.getCount();
+        Item item = before.getItem();
+        if (consumed <= 0 || !item.hasCraftingRemainingItem()) return;
+        Item remainderItem = item.getCraftingRemainingItem();
+        while (consumed > 0) {
+            // Return exactly one vanilla crafting remainder per consumed ingredient,
+            // including the last item in a stack. Unused extra ingredients give none.
+            ItemStack remainder = new ItemStack(remainderItem, Math.min(consumed, remainderItem.getMaxStackSize()));
+            if (remainder.isEmpty()) return;
+            consumed -= remainder.getCount();
+            if (items.get(slot).isEmpty()) items.set(slot, remainder);
+            else if (level != null && !level.isClientSide) {
+                Containers.dropItemStack(level, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(), remainder);
+            }
         }
     }
 

@@ -120,25 +120,25 @@ public class GuideBook implements IGuideBook {
 
         List<IPage> troublePages = new ArrayList<>();
         troublePages.addAll(PageHelper.pagesForLongText(translateComponent(base + "trouble.text")));
-        helper.addLinks(troublePages, new PageHolderWithLinks.URLLink(translateComponent(base + "trouble.link"), URI.create("https://github.com/sqwiziiy/Vampirism-Port/issues")));
+        helper.addLinks(troublePages, new PageHolderWithLinks.URLLink(translateComponent(base + "trouble.link"), URI.create("https://github.com/MrMentality/Vampirism-Port/issues")));
         entries.put(new ResourceLocation(base + "trouble"), new EntryText(troublePages, translateComponent(base + "trouble")));
 
         List<IPage> devPages = new ArrayList<>();
-        PageHolderWithLinks.URLLink helpLink = new PageHolderWithLinks.URLLink(translateComponent(base + "dev.link"), URI.create("https://github.com/sqwiziiy/Vampirism-Port"));
+        PageHolderWithLinks.URLLink helpLink = new PageHolderWithLinks.URLLink(translateComponent(base + "dev.link"), URI.create("https://github.com/MrMentality/Vampirism-Port"));
         devPages.addAll(helper.addLinks(PageHelper.pagesForLongText(translateComponent(base + "dev.text")), helpLink));
         entries.put(new ResourceLocation(base + "dev"), new EntryText(devPages, translateComponent(base + "dev")));
 
         List<IPage> supportPages = new ArrayList<>();
         supportPages.addAll(PageHelper.pagesForLongText(translateComponent(base + "support.text")));
         helper.addLinks(supportPages,
-                new PageHolderWithLinks.URLLink(translateComponent(base + "support.link.issues"), URI.create("https://github.com/sqwiziiy/Vampirism-Port/issues")),
-                new PageHolderWithLinks.URLLink(translateComponent(base + "support.link.repository"), URI.create("https://github.com/sqwiziiy/Vampirism-Port")));
+                new PageHolderWithLinks.URLLink(translateComponent(base + "support.link.issues"), URI.create("https://github.com/MrMentality/Vampirism-Port/issues")),
+                new PageHolderWithLinks.URLLink(translateComponent(base + "support.link.repository"), URI.create("https://github.com/MrMentality/Vampirism-Port")));
         entries.put(new ResourceLocation(base + "support"), new EntryText(supportPages, translateComponent(base + "support")));
 
         List<IPage> creditsPages = new ArrayList<>();
         String lang = VampLib.proxy.getActiveLanguage();
         MutableComponent credits = translateComponent(base + "credits.developers")
-                .append(Component.literal("\nMaxanier\nCheaterpaul\nMentality (sqwiziiy)\n"))
+                .append(Component.literal("\nMaxanier\nCheaterpaul\nMrMentality\n"))
                 .append(translateComponent(base + "credits.port_contribution"))
                 .append(translateComponent(base + "credits.thanks"))
                 .append(Component.literal("\nMistadon\nwildbill22\n1LiterZinalco\nAlis\ndimensionpainter\nS_olace\nPiklach\n"))
@@ -640,14 +640,33 @@ public class GuideBook implements IGuideBook {
     }
 
     private static IPage @NotNull [] generatePotionMixes() {
-        IPage[] pages = new IPage[6];
-        pages[0] = new PagePotionTableMix(HunterSkills.DURABLE_BREWING.getName(), VampirismAPI.extendedBrewingRecipeRegistry().getPotionMixes().stream().filter(mix -> mix.durable && !mix.concentrated && !mix.efficient).toArray(ExtendedPotionMix[]::new));
-        pages[1] = new PagePotionTableMix(HunterSkills.CONCENTRATED_BREWING.getName(), VampirismAPI.extendedBrewingRecipeRegistry().getPotionMixes().stream().filter(mix -> mix.concentrated && !mix.durable && !mix.efficient).toArray(ExtendedPotionMix[]::new));
-        pages[2] = new PagePotionTableMix(HunterSkills.DURABLE_BREWING.getName().copy().append("\n").append(HunterSkills.EFFICIENT_BREWING.getName()), VampirismAPI.extendedBrewingRecipeRegistry().getPotionMixes().stream().filter(mix -> mix.durable && !mix.concentrated && mix.efficient).toArray(ExtendedPotionMix[]::new));
-        pages[3] = new PagePotionTableMix(HunterSkills.CONCENTRATED_BREWING.getName().copy().append("\n").append(HunterSkills.EFFICIENT_BREWING.getName()), VampirismAPI.extendedBrewingRecipeRegistry().getPotionMixes().stream().filter(mix -> mix.concentrated && !mix.durable && mix.efficient).toArray(ExtendedPotionMix[]::new));
-        pages[4] = new PagePotionTableMix(HunterSkills.MASTER_BREWER.getName(), VampirismAPI.extendedBrewingRecipeRegistry().getPotionMixes().stream().filter(mix -> mix.master && !mix.durable && !mix.concentrated && !mix.efficient).toArray(ExtendedPotionMix[]::new));
-        pages[5] = new PagePotionTableMix(HunterSkills.MASTER_BREWER.getName().copy().append("\n").append(HunterSkills.EFFICIENT_BREWING.getName()), VampirismAPI.extendedBrewingRecipeRegistry().getPotionMixes().stream().filter(mix -> mix.master && !mix.durable && !mix.concentrated && mix.efficient).toArray(ExtendedPotionMix[]::new));
-        return pages;
+        List<ExtendedPotionMix> all = VampirismAPI.extendedBrewingRecipeRegistry().getPotionMixes();
+        List<ExtendedPotionMix> legacy = all.stream().filter(mix -> mix.getRegistrationId().isEmpty()).toList();
+        List<IPage> pages = new ArrayList<>();
+        pages.add(new PagePotionTableMix(HunterSkills.DURABLE_BREWING.getName(), legacy.stream().filter(mix -> mix.durable && !mix.concentrated && !mix.efficient).toList()));
+        pages.add(new PagePotionTableMix(HunterSkills.CONCENTRATED_BREWING.getName(), legacy.stream().filter(mix -> mix.concentrated && !mix.durable && !mix.efficient).toList()));
+        pages.add(new PagePotionTableMix(HunterSkills.DURABLE_BREWING.getName().copy().append("\n").append(HunterSkills.EFFICIENT_BREWING.getName()), legacy.stream().filter(mix -> mix.durable && !mix.concentrated && mix.efficient).toList()));
+        pages.add(new PagePotionTableMix(HunterSkills.CONCENTRATED_BREWING.getName().copy().append("\n").append(HunterSkills.EFFICIENT_BREWING.getName()), legacy.stream().filter(mix -> mix.concentrated && !mix.durable && mix.efficient).toList()));
+        pages.add(new PagePotionTableMix(HunterSkills.MASTER_BREWER.getName(), legacy.stream().filter(mix -> mix.master && !mix.durable && !mix.concentrated && !mix.efficient).toList()));
+        pages.add(new PagePotionTableMix(HunterSkills.MASTER_BREWER.getName().copy().append("\n").append(HunterSkills.EFFICIENT_BREWING.getName()), legacy.stream().filter(mix -> mix.master && !mix.durable && !mix.concentrated && mix.efficient).toList()));
+        // Preserve the original six skill pages. Managed addon recipes get their own
+        // pages by exact required skill mask, including recipes with no skill gate.
+        record AddonGroup(String namespace, boolean durable, boolean concentrated, boolean master, boolean efficient) {}
+        Map<AddonGroup, List<ExtendedPotionMix>> groups = new LinkedHashMap<>();
+        for (ExtendedPotionMix mix : all) mix.getRegistrationId().ifPresent(id -> groups.computeIfAbsent(
+                new AddonGroup(id.getNamespace(), mix.durable, mix.concentrated, mix.master, mix.efficient), ignored -> new ArrayList<>()).add(mix));
+        groups.forEach((group, mixes) -> {
+            MutableComponent title = translateComponent("guide.vampirism.hunter.skills.potion_table.addon", group.namespace());
+            if (group.durable()) title.append("\n").append(HunterSkills.DURABLE_BREWING.getName());
+            if (group.concentrated()) title.append("\n").append(HunterSkills.CONCENTRATED_BREWING.getName());
+            if (group.master()) title.append("\n").append(HunterSkills.MASTER_BREWER.getName());
+            if (group.efficient()) title.append("\n").append(HunterSkills.EFFICIENT_BREWING.getName());
+            if (!group.durable() && !group.concentrated() && !group.master() && !group.efficient()) {
+                title.append("\n").append(translateComponent("guide.vampirism.hunter.skills.potion_table.no_skill"));
+            }
+            pages.add(new PagePotionTableMix(title, mixes));
+        });
+        return pages.toArray(IPage[]::new);
     }
 
     public static @NotNull MutableComponent translateComponent(String key, Object... format) {

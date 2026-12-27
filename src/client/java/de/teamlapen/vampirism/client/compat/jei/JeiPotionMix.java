@@ -33,24 +33,9 @@ public final class JeiPotionMix {
     }
 
     public static Collection<JeiPotionMix> createFromMix(ExtendedPotionMix mix) {
-        List<ItemStack> first = mix.reagent1.stream().flatMap(ingredient -> Arrays.stream(ingredient.getItems()))
-                .map(ItemStack::copy).peek(stack -> stack.setCount(mix.reagent1Count)).filter(stack -> !stack.isEmpty()).collect(Collectors.toList());
-        List<ItemStack> second = mix.reagent2.stream().flatMap(ingredient -> Arrays.stream(ingredient.getItems()))
-                .map(ItemStack::copy).peek(stack -> stack.setCount(mix.reagent2Count)).filter(stack -> !stack.isEmpty()).collect(Collectors.toList());
-        List<JeiPotionMix> result = new ArrayList<>(3);
-        result.add(create(mix, Items.POTION, first, second));
-        if (mix.output.get().getEffects().stream().noneMatch(effect -> effect.getEffect().getCategory() != MobEffectCategory.HARMFUL)) {
-            result.add(create(mix, Items.LINGERING_POTION, first, second));
-            result.add(create(mix, Items.SPLASH_POTION, first, second));
-        }
-        return result;
-    }
-
-    private static JeiPotionMix create(ExtendedPotionMix mix, Item base, List<ItemStack> first, List<ItemStack> second) {
-        Potion input = mix.input.get();
-        Potion output = mix.output.get();
-        return new JeiPotionMix(mix, PotionUtils.setPotion(new ItemStack(base), input), first, second,
-                PotionUtils.setPotion(new ItemStack(base), output));
+        return de.teamlapen.vampirism.client.compat.viewer.RecipeCatalog.potionVariants(mix).stream()
+                .map(variant -> new JeiPotionMix(variant.original(), variant.input(), variant.first(), variant.second(), variant.output()))
+                .toList();
     }
 
     public ExtendedPotionMix getOriginal() { return original; }

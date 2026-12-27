@@ -93,6 +93,17 @@ class PublishModrinthTests(unittest.TestCase):
         record.update(overrides)
         return record
 
+    def test_vampirism_canonical_repository_identity_and_wrong_owner_refusal(self):
+        self.assertEqual(self.config["github_repository"], "MrMentality/Vampirism-Port")
+        self.assertEqual(self.config["project_id"], "zzuNkG1Z")
+        self.assertEqual(publisher.USER_AGENT, "MrMentality-vampirism-release-uploader/1.0 (GitHub Actions)")
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "unrelated-owner/Vampirism-Port"}), \
+             patch.object(publisher, "git") as git:
+            with self.assertRaisesRegex(publisher.PublishError, "repository identity"):
+                publisher.validate_package(self.root, self.config, self.release, self.tag,
+                    "beta", self.jar, self.checksums)
+            git.assert_not_called()
+
     def test_positive_main_beta_or_guide_release_channel(self):
         channel = "beta" if self.config["allow_auto_channel"] else "release"
         self.assertEqual(self.validate(channel=channel)["version_type"], channel)

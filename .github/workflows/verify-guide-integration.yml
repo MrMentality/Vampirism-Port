@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: sqwiziiy/Guide-API-VP-Fabric
+          repository: MrMentality/Guide-API-VP-Fabric
           ref: f48e1d5604959441d6b39863adc2443202cd0cfb
           path: _guide-source
           persist-credentials: false
@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           guide_jar="$RUNNER_TEMP/guide-api-vp-fabric-2.2.6-fabric.7.jar"
-          url="https://github.com/sqwiziiy/Guide-API-VP-Fabric/releases/download/$GUIDE_TAG/guide-api-vp-fabric-2.2.6-fabric.7.jar"
+          url="https://github.com/MrMentality/Guide-API-VP-Fabric/releases/download/$GUIDE_TAG/guide-api-vp-fabric-2.2.6-fabric.7.jar"
           curl --fail --location --retry 3 --output "$guide_jar" "$url"
           echo "$GUIDE_SHA256  $guide_jar" | sha256sum --check
       - name: Build Main with the exact optional consumer artifact

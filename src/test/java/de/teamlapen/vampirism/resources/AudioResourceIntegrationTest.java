@@ -97,7 +97,11 @@ class AudioResourceIntegrationTest {
     void recordsScopedCreditsAndKeepsModIdentityAndComponentLicenses() throws Exception {
         JsonObject metadata = json("fabric.mod.json");
         assertEquals("vampirism_port", metadata.get("id").getAsString());
-        assertTrue(metadata.getAsJsonArray("authors").toString().contains("Mentality (sqwiziiy)"));
+        assertEquals(List.of("maxanier", "cheaterpaul", "MrMentality"),
+                metadata.getAsJsonArray("authors").asList().stream().map(JsonElement::getAsString).toList());
+        assertEquals("https://github.com/MrMentality/Vampirism-Port", metadata.getAsJsonObject("contact").get("homepage").getAsString());
+        assertEquals("https://github.com/MrMentality/Vampirism-Port/issues", metadata.getAsJsonObject("contact").get("issues").getAsString());
+        assertEquals("https://github.com/MrMentality/Vampirism-Port", metadata.getAsJsonObject("contact").get("sources").getAsString());
         assertTrue(metadata.getAsJsonArray("license").toString().contains("CC0-1.0"));
         assertTrue(metadata.getAsJsonArray("license").toString().contains("LicenseRef-Vampirism-CC-Sound"));
         String dedication = text("assets/vampirism/sounds/port/CC0-DEDICATION.txt");

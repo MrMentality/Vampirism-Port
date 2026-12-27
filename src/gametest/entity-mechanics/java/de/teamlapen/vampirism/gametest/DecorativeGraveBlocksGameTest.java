@@ -5,6 +5,7 @@ import de.teamlapen.vampirism.blocks.Tombstone3Block;
 import de.teamlapen.vampirism.blocks.VampirismHorizontalBlock;
 import de.teamlapen.vampirism.blocks.VampirismVoxelShapes;
 import de.teamlapen.vampirism.core.ModBlocks;
+import de.teamlapen.vampirism.gametest.support.GameTestFixtures;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -97,7 +98,7 @@ public final class DecorativeGraveBlocksGameTest {
     public void largeTombstonePlacementRefusesOccupiedTopAndBuildHeight(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos pos = helper.absolutePos(new BlockPos(3, 1, 3));
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = GameTestFixtures.player(helper, GameType.SURVIVAL);
         player.moveTo(pos.getX() + 2.5, pos.getY(), pos.getZ() + 0.5, 0, 0);
         level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
         level.setBlock(pos.above(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
@@ -132,7 +133,7 @@ public final class DecorativeGraveBlocksGameTest {
     public void blastOfBothPartsNeverDuplicatesTheItem(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos pos = helper.absolutePos(new BlockPos(3, 1, 3));
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = GameTestFixtures.player(helper, GameType.SURVIVAL);
         placePair(helper, pos, player, false);
         Explosion explosion = new Explosion(level, null, pos.getX() + 0.5, pos.getY() + 0.5,
                 pos.getZ() + 0.5, 2.0F, false, Explosion.BlockInteraction.DESTROY_WITH_DECAY,
@@ -152,14 +153,21 @@ public final class DecorativeGraveBlocksGameTest {
                 entity.discard();
             }
         }
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        placePair(helper, pos, player, creative);
-        player.getInventory().setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
-        player.gameMode.destroyBlock(upper ? pos.above() : pos);
-        helper.assertTrue(level.getBlockState(pos).isAir() && level.getBlockState(pos.above()).isAir(),
-                "breaking either linked half must remove its matched partner");
-        helper.assertTrue(drops(level, pos) == (creative ? 0 : 1),
-                "large tombstone must drop exactly one item in survival, none in creative");
+        ServerPlayer player = GameTestFixtures.player(helper, creative ? GameType.CREATIVE : GameType.SURVIVAL);
+        try {
+            placePair(helper, pos, player, creative);
+            player.getInventory().setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+            String context = " upper=" + upper + " mode=" + player.gameMode.getGameModeForPlayer();
+            helper.assertTrue(player.gameMode.destroyBlock(upper ? pos.above() : pos),
+                    "actual player block destruction admitted:" + context);
+            helper.assertTrue(level.getBlockState(pos).isAir() && level.getBlockState(pos.above()).isAir(),
+                    "breaking either linked half must remove its matched partner:" + context);
+            helper.assertTrue(drops(level, pos) == (creative ? 0 : 1),
+                    "large tombstone must drop exactly one item in survival, none in creative:" + context
+                            + " actual=" + drops(level, pos));
+        } finally {
+            GameTestFixtures.removePlayer(player);
+        }
     }
 
     private static int drops(ServerLevel level, BlockPos pos) {
@@ -170,7 +178,7 @@ public final class DecorativeGraveBlocksGameTest {
 
     private static void placePair(GameTestHelper helper, BlockPos pos, ServerPlayer player, boolean creative) {
         ServerLevel level = helper.getLevel();
-        player.setGameMode(creative ? GameType.CREATIVE : GameType.SURVIVAL);
+        GameTestFixtures.setMode(helper, player, creative ? GameType.CREATIVE : GameType.SURVIVAL);
         player.moveTo(pos.getX() + 2.5, pos.getY(), pos.getZ() + 0.5, 0, 0);
         level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);

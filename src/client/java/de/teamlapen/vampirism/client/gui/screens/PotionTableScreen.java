@@ -1,5 +1,7 @@
 package de.teamlapen.vampirism.client.gui.screens;
 
+import de.teamlapen.vampirism.client.compat.viewer.RecipeAreaScreen;
+
 import de.teamlapen.vampirism.inventory.PotionTableMenu;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -19,7 +21,7 @@ import org.jetbrains.annotations.NotNull;
  * the extended table is unlocked.
  */
 @Environment(EnvType.CLIENT)
-public class PotionTableScreen extends AbstractContainerScreen<PotionTableMenu> {
+public class PotionTableScreen extends AbstractContainerScreen<PotionTableMenu> implements RecipeAreaScreen {
 
     private static final int[] BUBBLE_LENGTHS = {29, 24, 20, 16, 11, 6, 0};
 
@@ -71,4 +73,7 @@ public class PotionTableScreen extends AbstractContainerScreen<PotionTableMenu> 
             }
         }
     }
+
+    @Override public int viewerLeft(){return this.leftPos;}
+    @Override public int viewerTop(){return this.topPos;}
 }

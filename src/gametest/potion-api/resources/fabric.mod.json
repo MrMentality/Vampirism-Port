@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "vampirism_port_potion_api_test",
+  "version": "1.0.0",
+  "name": "Vampirism Port Separate Potion API Addon GameTests",
+  "environment": "*",
+  "entrypoints": {
+    "vampirism_port:potion_api": ["de.teamlapen.vampirism.gametest.potion.PotionApiAddonFixture"],
+    "fabric-gametest": ["de.teamlapen.vampirism.gametest.potion.PotionApiGameTest"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "fabric-gametest-api-v1": "*",
+    "vampirism_port": "*",
+    "minecraft": "1.20.1"
+  }
+}

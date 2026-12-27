@@ -1,6 +1,6 @@
 # Notices and component licenses
 
-Vampirism Port is an unofficial Fabric port of Vampirism. Original Vampirism authors and contributors retain their respective credits and rights. Copyright (c) 2026 Mentality (sqwiziiy) applies only to original Fabric-port contributions.
+Vampirism Port is an unofficial Fabric port of Vampirism. Original Vampirism authors and contributors retain their respective credits and rights. Copyright (c) 2026 MrMentality applies only to original Fabric-port contributions.
 
 ## Code and bundled libraries
 

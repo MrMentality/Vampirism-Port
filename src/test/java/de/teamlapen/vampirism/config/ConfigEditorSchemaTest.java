@@ -56,7 +56,15 @@ class ConfigEditorSchemaTest {
         assertGeneratedExactly(temp.resolve("serverconfig/vampirism-server.properties"), ConfigEditorSchema.server());
         assertEquals(10, ConfigEditorSchema.client().size());
         assertEquals(6, ConfigEditorSchema.common().size());
-        assertEquals(211, ConfigEditorSchema.server().size());
+        assertEquals(212, ConfigEditorSchema.server().size());
+        ConfigSetting<?> health = setting(ConfigEditorSchema.server(), "balance.vaDisguiseSuppressMaxHealth");
+        assertEquals(ConfigSetting.Kind.BOOLEAN, health.kind());
+        assertEquals("vampireActions", health.group());
+        assertEquals("true", health.formatDefault());
+        assertEquals("false", health.normalize("false"));
+        assertTrue(health.restartScope().contains("per-world server config"));
+        assertFalse(ConfigEditorSchema.client().stream().anyMatch(s -> s.key().equals(health.key())));
+        assertFalse(ConfigEditorSchema.common().stream().anyMatch(s -> s.key().equals(health.key())));
     }
 
     @Test

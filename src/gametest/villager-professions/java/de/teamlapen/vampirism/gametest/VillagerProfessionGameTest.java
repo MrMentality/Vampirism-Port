@@ -5,6 +5,17 @@ import de.teamlapen.vampirism.core.ModItems;
 import de.teamlapen.vampirism.core.ModTags;
 import de.teamlapen.vampirism.core.ModVillage;
 import de.teamlapen.vampirism.entity.villager.VampirismVillagerTrades;
+import de.teamlapen.vampirism.blockentity.TotemBlockEntity;
+import de.teamlapen.vampirism.gametest.support.GameTestFixtures;
+import de.teamlapen.vampirism.world.FactionVillageData;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.phys.AABB;
+import java.util.LinkedHashMap;
+
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -169,32 +180,12 @@ public final class VillagerProfessionGameTest {
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, batch = "f42_neutral_control", timeoutTicks = 420)
     public void neutralTotemDoesNotAssignFactionProfessionAndVanillaFarmerStillWorks(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel();
-        level.setDayTime(6000L);
-        BlockPos neutralJob = helper.absolutePos(new BlockPos(3, 2, 3));
-        level.setBlock(neutralJob.below(), ModBlocks.TOTEM_BASE.defaultBlockState(), 3);
-        level.setBlock(neutralJob, ModBlocks.TOTEM_TOP.defaultBlockState(), 3);
-        Villager neutralVillager = spawnUnemployed(level, neutralJob);
-        helper.runAfterDelay(300, () -> {
-            helper.assertTrue(neutralVillager.getVillagerData().getProfession() == VillagerProfession.NONE,
-                    "Forge does not mark the neutral totem as an acquirable Hunter/Vampire job site");
-            helper.succeed();
-        });
+        assertNaturalProfession(helper, ModBlocks.TOTEM_TOP, VillagerProfession.NONE, "neutral totem", true);
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, batch = "f42_farmer_control", timeoutTicks = 420)
     public void vanillaFarmerProfessionStillAcquiresComposter(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel();
-        level.setDayTime(6000L);
-        BlockPos composter = helper.absolutePos(new BlockPos(3, 1, 3));
-        level.setBlock(helper.absolutePos(new BlockPos(3, 1, 7)), Blocks.RED_BED.defaultBlockState(), 3);
-        level.setBlock(composter, Blocks.COMPOSTER.defaultBlockState(), 3);
-        Villager farmer = spawnUnemployed(level, composter);
-        helper.runAfterDelay(300, () -> {
-            helper.assertTrue(farmer.getVillagerData().getProfession() == VillagerProfession.FARMER,
-                    "adding Vampirism POIs must leave vanilla composter-to-Farmer acquisition intact");
-            helper.succeed();
-        });
+        assertNaturalProfession(helper, Blocks.COMPOSTER, VillagerProfession.FARMER, "vanilla farmer", false);
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, batch = "f42_offer_serialization", timeoutTicks = 120)
@@ -215,37 +206,169 @@ public final class VillagerProfessionGameTest {
 
     private static void assertNaturalProfession(GameTestHelper helper, Block jobBlock,
                                                 VillagerProfession expected, String label, boolean totem) {
+        ProfessionArena arena = new ProfessionArena(helper, totem);
         ServerLevel level = helper.getLevel();
-        level.setDayTime(6000L);
-        BlockPos jobPos = helper.absolutePos(new BlockPos(3, totem ? 2 : 1, 3));
-        BlockPos bedPos = helper.absolutePos(new BlockPos(3, 1, 7));
-        if (totem) {
-            level.setBlock(jobPos.below(), ModBlocks.TOTEM_BASE.defaultBlockState(), 3);
-        }
-        level.setBlock(jobPos, jobBlock.defaultBlockState(), 3);
-        level.setBlock(bedPos, Blocks.RED_BED.defaultBlockState(), 3);
-        Villager villager = spawnUnemployed(level, jobPos);
-        helper.assertTrue(villager.getVillagerData().getProfession() == VillagerProfession.NONE,
-                "natural acquisition fixture must start with an unemployed villager");
-        helper.runAfterDelay(300, () -> {
-            String poi = level.getPoiManager().getType(jobPos)
-                    .map(holder -> BuiltInRegistries.POINT_OF_INTEREST_TYPE.getKey(holder.value()).toString())
-                    .orElse("empty");
-            helper.assertTrue(villager.getVillagerData().getProfession() == expected,
-                    "an unemployed adult villager must claim the real registered job site through vanilla AI: expected "
-                            + label + ", got " + BuiltInRegistries.VILLAGER_PROFESSION.getKey(
-                            villager.getVillagerData().getProfession()) + ", jobPoi=" + poi
-                            + ", position=" + jobPos + ", villager=" + villager.blockPosition());
-            helper.succeed();
+        BlockPos jobPos = arena.floor.offset(5, totem ? 2 : 1, 5);
+        PoiType expectedPoi = expected == ModVillage.HUNTER_EXPERT ? ModVillage.HUNTER_TOTEM
+                : expected == ModVillage.VAMPIRE_EXPERT ? ModVillage.VAMPIRE_TOTEM
+                : expected == ModVillage.PRIEST ? ModVillage.CHURCH_ALTAR
+                : expected == VillagerProfession.NONE ? ModVillage.NO_FACTION_TOTEM : null;
+        // Real block placement registers POIs asynchronously on the level. Wait for a fixed
+        // server-tick boundary before installing the faction totem; it must see the village.
+        helper.runAfterDelay(20, () -> {
+            arena.assertVillagePoiFixture(totem);
+            if (totem) {
+                arena.set(jobPos.below(), ModBlocks.TOTEM_BASE.defaultBlockState());
+                arena.set(jobPos.east().below(), Blocks.STONE.defaultBlockState());
+            }
+            arena.set(jobPos, jobBlock.defaultBlockState());
+            Runnable assertJob = () -> {
+                helper.assertTrue(level.getBlockState(jobPos).is(jobBlock), label + " original job block remains");
+                var poi = level.getPoiManager().getType(jobPos);
+                helper.assertTrue(poi.isPresent() && (expectedPoi == null ? poi.get().is(PoiTypes.FARMER)
+                                : poi.get().value() == expectedPoi),
+                        label + " real expected POI is present at " + jobPos + " actual=" + poi);
+                if (totem) {
+                    helper.assertTrue(level.getBlockEntity(jobPos) instanceof TotemBlockEntity t
+                                    && t.isComplete() && t.isInsideVillage() && !t.isDisabled(),
+                            label + " real totem is a valid, non-overlapping village controller");
+                }
+            };
+            helper.runAfterDelay(60, () -> {
+                assertJob.run();
+                if (totem && expected != VillagerProfession.NONE) {
+                    TotemBlockEntity controller = (TotemBlockEntity) level.getBlockEntity(jobPos);
+                    helper.assertTrue(controller.getControllingFaction() != null
+                                    && FactionVillageData.get(level).isPopulationConvertedFor(jobPos,
+                                    controller.getControllingFaction().getID()),
+                            "existing faction village completed its ordinary generated-population lifecycle before the new resident arrives");
+                }
+                // Place an ordinary, newly arrived villager beside the actual job site on
+                // the walkable platform. Never assign this subject a profession or job memory.
+                Villager villager = arena.villagerAt(jobPos.east(), false);
+                helper.assertTrue(villager.getVillagerData().getProfession() == VillagerProfession.NONE
+                                && !villager.isBaby()
+                                && !villager.getBrain().hasMemoryValue(MemoryModuleType.JOB_SITE),
+                        "natural acquisition fixture starts with an adult unemployed villager without a job memory");
+                helper.runAfterDelay(100, assertJob);
+                helper.runAfterDelay(200, assertJob);
+                helper.runAfterDelay(300, () -> {
+                    assertJob.run();
+                    var poi = level.getPoiManager().getType(jobPos);
+                    helper.assertTrue(villager.isAlive() && !villager.isRemoved()
+                                    && villager.getVillagerData().getProfession() == expected,
+                            "an unemployed adult villager must claim the real registered job site through vanilla AI: expected "
+                                    + label + ", got " + BuiltInRegistries.VILLAGER_PROFESSION.getKey(
+                                    villager.getVillagerData().getProfession()) + ", jobPoi=" + poi
+                                    + ", position=" + jobPos + ", villager=" + villager.blockPosition());
+                    if (expected != VillagerProfession.NONE) {
+                        helper.assertTrue(villager.getBrain().getMemory(MemoryModuleType.JOB_SITE)
+                                        .filter(site -> site.dimension().equals(level.dimension()) && site.pos().equals(jobPos))
+                                        .isPresent(),
+                                "the real acquired JOB_SITE points to the exact registered profession block");
+                    } else {
+                        helper.assertTrue(villager.getBrain().getMemory(MemoryModuleType.JOB_SITE).isEmpty(),
+                                "neutral totem is not an acquirable faction profession");
+                    }
+                    helper.succeed();
+                });
+            });
         });
     }
 
-    private static Villager spawnUnemployed(ServerLevel level, BlockPos jobPos) {
-        Villager villager = EntityType.VILLAGER.create(level);
-        villager.setPos(jobPos.getX() + 0.5D, jobPos.getY() + 1.0D, jobPos.getZ() + 0.5D);
-        villager.setVillagerData(new VillagerData(VillagerType.PLAINS, VillagerProfession.NONE, 1));
-        level.addFreshEntity(villager);
-        return villager;
+    /** One actual isolated village arena, removed even on timeout/failure.
+     * Other resident villagers are nitwits, not competing unemployed subjects.
+     * Two real non-faction workstations count toward village validity, but are
+     * in a separate enclosed room, so the new resident must path to the job tested. */
+    private static final class ProfessionArena {
+        final GameTestHelper helper;
+        final ServerLevel level;
+        final BlockPos floor;
+        final Map<BlockPos, BlockState> previous = new LinkedHashMap<>();
+        final java.util.List<BlockPos> beds = new java.util.ArrayList<>();
+        final java.util.List<BlockPos> workstations = new java.util.ArrayList<>();
+
+        ProfessionArena(GameTestHelper helper, boolean village) {
+            this.helper = helper;
+            this.level = helper.getLevel();
+            // The empty structure's flat ground is too small; use a covered, bounded arena
+            // in the same loaded chunk columns, high above unrelated test structures.
+            BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+            floor = new BlockPos((origin.getX() & ~15), origin.getY() + 140, (origin.getZ() & ~15));
+            long oldTime = level.getDayTime();
+            level.setDayTime(6000L);
+            GameTestFixtures.onFinish(helper, () -> {
+                // Remove the initial residents' actual converted replacements too, only
+                // inside this enclosed disposable arena; no unbounded global cleanup.
+                level.getEntitiesOfClass(Villager.class, new AABB(floor, floor.offset(16, 5, 16)))
+                        .forEach(Villager::discard);
+                var reversed = new java.util.ArrayList<>(previous.entrySet());
+                java.util.Collections.reverse(reversed);
+                reversed.forEach(e -> level.setBlock(e.getKey(), e.getValue(), 3));
+                level.setDayTime(oldTime);
+            });
+            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+                set(floor.offset(x, 0, z), Blocks.STONE.defaultBlockState());
+                set(floor.offset(x, 4, z), Blocks.STONE.defaultBlockState());
+                for (int y = 1; y < 4; y++) {
+                    if (x == 0 || z == 0 || x == 15 || z == 15 || (village && x == 10)) {
+                        set(floor.offset(x, y, z), Blocks.STONE.defaultBlockState());
+                    } else {
+                        set(floor.offset(x, y, z), Blocks.AIR.defaultBlockState());
+                    }
+                }
+            }
+            int bedCount = village ? 4 : 1;
+            for (int i = 0; i < bedCount; i++) {
+                BlockPos foot = floor.offset(2 + i * 2, 1, 12);
+                BlockPos head = foot.relative(Direction.SOUTH);
+                var state = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.SOUTH);
+                set(foot, state.setValue(BedBlock.PART, BedPart.FOOT));
+                set(head, state.setValue(BedBlock.PART, BedPart.HEAD));
+                beds.add(head);
+            }
+            if (village) {
+                BlockPos first = floor.offset(12, 1, 4), second = floor.offset(12, 1, 10);
+                set(first, Blocks.COMPOSTER.defaultBlockState()); workstations.add(first);
+                set(second, Blocks.BARREL.defaultBlockState()); workstations.add(second);
+                for (int i = 0; i < 4; i++) villagerAt(floor.offset(12, 1, 5 + i), true);
+            }
+        }
+
+        void set(BlockPos pos, BlockState state) {
+            previous.putIfAbsent(pos, level.getBlockState(pos));
+            level.setBlock(pos, state, 3);
+        }
+
+        void assertVillagePoiFixture(boolean village) {
+            for (BlockPos bed : beds) {
+                helper.assertTrue(level.getBlockState(bed).is(Blocks.RED_BED)
+                                && level.getBlockState(bed).getValue(BedBlock.PART) == BedPart.HEAD
+                                && level.getPoiManager().getType(bed).filter(poi -> poi.is(PoiTypes.HOME)).isPresent(),
+                        "valid bed head is a real registered HOME POI at " + bed);
+            }
+            if (village) {
+                helper.assertTrue(beds.size() == 4 && workstations.size() == 2,
+                        "four real homes and two separate workstations support the village");
+                for (BlockPos pos : workstations) {
+                    helper.assertTrue(level.getPoiManager().getType(pos).filter(poi -> poi.is(PoiTypeTags.ACQUIRABLE_JOB_SITE)).isPresent(),
+                            "actual non-faction workstation registered: " + pos);
+                }
+            }
+        }
+
+        Villager villagerAt(BlockPos pos, boolean resident) {
+            Villager villager = EntityType.VILLAGER.create(level);
+            helper.assertTrue(villager != null, "vanilla villager fixture exists");
+            villager.setPos(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+            villager.setVillagerData(new VillagerData(VillagerType.PLAINS,
+                    resident ? VillagerProfession.NITWIT : VillagerProfession.NONE, 1));
+            villager.setPersistenceRequired();
+            villager.setNoAi(resident);
+            helper.assertTrue(level.addFreshEntity(villager), "registered actual villager in owned arena");
+            GameTestFixtures.cleanUp(helper, villager);
+            return villager;
+        }
     }
 
     private static boolean executeMenuTrade(GameTestHelper helper, ServerPlayer player, ServerLevel level,

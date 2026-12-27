@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -48,7 +49,9 @@ def capture_process_tree(root_pid: int, observations: dict[int, dict]) -> None:
     for pid in descendants(root_pid):
         proc = pathlib.Path("/proc") / str(pid)
         try:
-            cmd = (proc / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip()
+            argv = (proc / "cmdline").read_bytes().decode(errors="replace").split("\0")
+            cmd = " ".join(argv).strip()
+            is_gametest = any(arg in ("-Dfabric-api.gametest", "-Dfabric-api.gametest=true") for arg in argv)
             cwd = os.readlink(proc / "cwd")
             exe = os.readlink(proc / "exe")
             stat_text = (proc / "stat").read_text()
@@ -56,14 +59,18 @@ def capture_process_tree(root_pid: int, observations: dict[int, dict]) -> None:
         except (OSError, ValueError, IndexError):
             continue
         if pid not in observations:
-            observations[pid] = {"pid": pid, "ppid": ppid, "exe": exe, "cwd": cwd, "cmd": cmd[:1200], "firstSeenUtc": now}
+            observations[pid] = {"pid": pid, "ppid": ppid, "exe": exe, "cwd": cwd, "cmd": cmd[:1200], "isGameTestJvm": is_gametest, "firstSeenUtc": now}
         observations[pid]["lastSeenUtc"] = now
 
 
 def parse_report(path: pathlib.Path) -> dict:
     if not path.is_file():
         return {"exists": False, "tests": 0, "failures": 0, "errors": 0, "skipped": 0, "testcases": []}
-    root = ET.parse(path).getroot()
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError) as exc:
+        return {"exists": True, "tests": 0, "failures": 0, "errors": 1, "skipped": 0, "testcases": [],
+                "parseError": str(exc)}
     cases = []
     for case in root.iter("testcase"):
         status = "passed"
@@ -114,30 +121,62 @@ def validate_expected_testcases(suites: list[dict], parser: argparse.ArgumentPar
             parser.error(f"suite '{suite.get('id')}' has duplicate expected testcase IDs")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suites", nargs="+", help="'selected' or one or more suite IDs from gradle/gametest-suites.json")
-    parser.add_argument("--evidence-root", help="new child directory under Reports/runtime-evidence")
-    parser.add_argument("--dry-run", action="store_true", help="show Gradle task routing without launching test servers")
-    args = parser.parse_args()
-
-    suites = json.loads(DESCRIPTORS.read_text())
-    validate_expected_testcases(suites, parser)
+def choose_suites(suites: list[dict], requests: list[str], shard_count: int, shard_index: int) -> list[dict]:
     by_id = {suite["id"]: suite for suite in suites}
     if len(by_id) != len(suites):
-        parser.error("suite descriptor IDs are not unique")
+        raise ValueError("suite descriptor IDs are not unique")
     chosen_ids: list[str] = []
-    for requested in args.suites:
-        if requested == "selected":
+    for requested in requests:
+        if requested == "all":
+            chosen_ids.extend(s["id"] for s in suites)
+        elif requested == "selected":
             chosen_ids.extend(s["id"] for s in suites if s["group"] == "selected")
         elif requested in by_id:
             chosen_ids.append(requested)
         else:
-            parser.error(f"unknown suite '{requested}'")
+            raise ValueError(f"unknown suite '{requested}'")
     chosen_ids = list(dict.fromkeys(chosen_ids))
-    if not chosen_ids:
-        parser.error("no suites selected")
-    chosen = [by_id[suite_id] for suite_id in chosen_ids]
+    if not 1 <= shard_count <= len(chosen_ids) or not 0 <= shard_index < shard_count:
+        raise ValueError("shard count/index out of range; every shard must execute at least one suite")
+    # Distribute full suites, never split IDs or silently omit separate suites.
+    return [by_id[suite_id] for i, suite_id in enumerate(chosen_ids) if i % shard_count == shard_index]
+
+
+def java17_home(explicit: str | None) -> pathlib.Path:
+    configured = explicit or os.environ.get("JAVA_HOME")
+    executable = pathlib.Path(configured) / "bin/java" if configured else (
+        pathlib.Path(resolved) if (resolved := shutil.which("java")) else None)
+    if executable is None or not executable.is_file():
+        raise ValueError("Java 17 not found; set JAVA_HOME or --java-home")
+    executable = executable.resolve()
+    try:
+        result = subprocess.run([str(executable), "-version"], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError("Could not verify Java 17 executable") from exc
+    if result.returncode or not re.search(r'(?m)(?:openjdk|java) version "17(?:[."]|$)', result.stderr + result.stdout):
+        raise ValueError(f"GameTest requires Java 17, observed {result.stderr.strip()[:200]}")
+    return executable.parent.parent
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("suites", nargs="+", help="'all', 'selected' or suite IDs from gradle/gametest-suites.json")
+    parser.add_argument("--evidence-root", help="new child directory under Reports/runtime-evidence")
+    parser.add_argument("--dry-run", action="store_true", help="show Gradle task routing without launching test servers")
+    parser.add_argument("--online", action="store_true", help="permit Gradle dependency resolution for a fresh environment (default offline)")
+    parser.add_argument("--java-home", help="Java 17 installation (defaults to JAVA_HOME, then java on PATH)")
+    parser.add_argument("--shard-count", type=int, default=1)
+    parser.add_argument("--shard-index", type=int, default=0)
+    args = parser.parse_args()
+
+    suites = json.loads(DESCRIPTORS.read_text())
+    validate_expected_testcases(suites, parser)
+    try:
+        chosen = choose_suites(suites, args.suites, args.shard_count, args.shard_index)
+        java_home = java17_home(args.java_home)
+    except ValueError as exc:
+        parser.error(str(exc))
+    chosen_ids = [s["id"] for s in chosen]
 
     if args.evidence_root:
         requested_root = pathlib.Path(args.evidence_root)
@@ -161,7 +200,7 @@ def main() -> int:
 
     command = [
         str(REPO / "gradlew"),
-        "--offline",
+        *([] if args.online else ["--offline"]),
         "--no-daemon",
         "--max-workers=1",
         "-Dorg.gradle.jvmargs=-Xmx2G -Dfile.encoding=UTF-8",
@@ -178,7 +217,10 @@ def main() -> int:
         "startedUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "repo": str(REPO),
         "evidenceRoot": str(evidence_root),
-        "javaHome": "/usr/lib/jvm/java-17-openjdk",
+        "javaHome": str(java_home),
+        "onlineDependencyResolution": args.online,
+        "shardCount": args.shard_count,
+        "shardIndex": args.shard_index,
         "selectedSuites": chosen_ids,
         "tasks": [suite["taskName"] for suite in chosen],
         "runRoots": {key: str(value) for key, value in run_roots.items()},
@@ -189,7 +231,7 @@ def main() -> int:
     (evidence_root / "run-command.txt").write_text(" ".join(subprocess.list2cmdline([part]) for part in command) + "\n")
 
     env = os.environ.copy()
-    env["JAVA_HOME"] = "/usr/lib/jvm/java-17-openjdk"
+    env["JAVA_HOME"] = str(java_home)
     env["PATH"] = str(pathlib.Path(env["JAVA_HOME"]) / "bin") + os.pathsep + env.get("PATH", "")
     log_path = evidence_root / "gradle-aggregate.log"
     observations: dict[int, dict] = {}
@@ -212,7 +254,7 @@ def main() -> int:
 
     runtime_processes = [
         observation for observation in observations.values()
-        if "-Dfabric-api.gametest" in observation.get("cmd", "")
+        if observation.get("isGameTestJvm")
     ]
     observed_cwds = {pathlib.Path(observation["cwd"]).resolve() for observation in runtime_processes}
     expected_cwds = {path.resolve() for path in run_roots.values()}
@@ -262,6 +304,9 @@ def main() -> int:
         missing_testcase_count = unexpected_testcase_count = 0
     summary = {
         "finishedUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "dryRun": args.dry_run,
+        "shardCount": args.shard_count,
+        "shardIndex": args.shard_index,
         "gradleExitCode": gradle_exit,
         "suiteCount": len(chosen),
         "tests": sum(report["tests"] for report in reports.values()),

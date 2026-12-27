@@ -173,6 +173,9 @@ public class WeaponTableMenu extends RecipeBookMenu<CraftingContainer> {
                 .recipeClicked(serverPlayer, (Recipe<CraftingContainer>) recipe, shouldPlaceAll);
     }
 
+    /** Current synchronized fuel for client recipe-viewer availability checks. */
+    public int getAvailableLavaUnits() { return getLavaUnits(); }
+
     public boolean hasLava() {
         return getLavaUnits() > 0;
     }

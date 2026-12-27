@@ -109,7 +109,6 @@ public final class ModPotions {
         registerHunterPotion("very_strong_health_boost", "health_boost", MobEffects.HEALTH_BOOST, 400, 2);
         registerHunterPotion("long_strong_health_boost", "health_boost", MobEffects.HEALTH_BOOST, 1200, 1);
 
-        registerPotionMixes();
     }
 
     private static void registerHunterPotion(String id, String baseName, MobEffect effect, int duration) {
@@ -125,7 +124,7 @@ public final class ModPotions {
     }
 
     /** Forge 1.20.1 Potion Table definitions; each helper preserves its blood and skill gate. */
-    private static void registerPotionMixes() {
+    public static void registerPotionMixes() {
         veryDurable(() -> Potions.LUCK, potion("long_luck"));
         veryDurable(() -> Potions.LONG_SLOW_FALLING, potion("very_long_slow_falling"));
         veryDurable(() -> Potions.LONG_WEAKNESS, potion("very_long_weakness"));

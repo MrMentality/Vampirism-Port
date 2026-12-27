@@ -76,8 +76,7 @@ public final class WaterMechanicsGameTest {
             int dryStartDuration = dryStart.getDuration();
             int dryStartPlayerTick = low.tickCount;
             for (int elapsed = 0; elapsed < 20; elapsed++) {
-                low.tickCount++;
-                low.doTick();
+                tickPlayerBody(low);
             }
             int elapsedPlayerTicks = low.tickCount - dryStartPlayerTick;
             MobEffectInstance naturallyDecayed = low.getEffect(MobEffects.WEAKNESS);
@@ -92,13 +91,14 @@ public final class WaterMechanicsGameTest {
             helper.assertTrue(!low.isInWater(), "the player remains dry while the water handler is inactive; "
                     + waterSnapshot(helper.getLevel(), low, dryFeet));
 
+            int decayedDuration = naturallyDecayed.getDuration();
             low.setPos(lowWater.getX() + 0.5D, lowWater.getY(), lowWater.getZ() + 0.5D);
             low.tickCount = 11;
-            low.doTick();
+            tickPlayerBody(low);
             assertFlowingWater(helper, low, lowWater);
             MobEffectInstance beforeNonPhase = low.getEffect(MobEffects.WEAKNESS);
             helper.assertTrue(beforeNonPhase != null
-                            && beforeNonPhase.getDuration() == naturallyDecayed.getDuration() - 1,
+                            && beforeNonPhase.getDuration() == decayedDuration - 1,
                     "one actual re-entry tick naturally decrements Weakness before the explicit cadence check");
             assertFlowingVampireContext(helper, low, lowWater, 12, false, false);
             int nonPhaseDuration = beforeNonPhase.getDuration();
@@ -107,7 +107,7 @@ public final class WaterMechanicsGameTest {
                     "non-phase tick does not refresh the naturally decayed water effect early");
 
             low.tickCount = 19;
-            low.doTick();
+            tickPlayerBody(low);
             assertFlowingVampireContext(helper, low, lowWater, 4, false, false);
             lowComponent.onServerTick();
             helper.assertTrue(low.getEffect(MobEffects.WEAKNESS).getDuration() == 80,
@@ -457,6 +457,13 @@ public final class WaterMechanicsGameTest {
             helper.getLevel().setBlock(pos.relative(direction), Blocks.STONE.defaultBlockState(), 3);
         }
         helper.getLevel().setBlock(pos, Blocks.WATER.defaultBlockState(), 3);
+    }
+
+    /** These calls execute synchronously inside one game-test callback, not a second world tick.
+     * Vanilla ServerLevel.tickNonPassenger increments count before the player body. */
+    private static void tickPlayerBody(ServerPlayer player) {
+        player.tickCount++;
+        player.doTick();
     }
 
     private static void withExplicitFlowingContact(GameTestHelper helper, ServerPlayer player,

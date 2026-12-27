@@ -13,6 +13,8 @@ import de.teamlapen.vampirism.blocks.VampirismHorizontalBlock;
 import de.teamlapen.vampirism.api.VReference;
 import de.teamlapen.vampirism.config.VampirismConfig;
 import de.teamlapen.vampirism.core.ModBlocks;
+import de.teamlapen.vampirism.gametest.support.GameTestFixtures;
+import net.minecraft.world.level.ChunkPos;
 import de.teamlapen.vampirism.core.ModEntities;
 import de.teamlapen.vampirism.core.ModItems;
 import de.teamlapen.vampirism.core.ModAdvancements;
@@ -41,6 +43,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.npc.Villager;
@@ -533,7 +536,7 @@ public final class EntityMechanicsGameTest {
         helper.succeed();
     }
 
-    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 240)
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, batch = "rc9_trainer_capture", timeoutTicks = 240)
     public void successfulVillageOwnershipTransitionsSwapOnlyInAreaTrainers(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos totemPos = prepareValidTotemVillage(helper);
@@ -550,6 +553,7 @@ public final class EntityMechanicsGameTest {
         inside.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
         inside.setHome(new AABB(totemPos).inflate(6.0D));
         helper.assertTrue(level.addFreshEntity(inside), "regular trainer fixture must be added to the server level");
+        GameTestFixtures.cleanUp(helper, inside);
 
         helper.runAfterDelay(25, () -> {
             TotemBlockEntity totem = (TotemBlockEntity) level.getBlockEntity(totemPos);
@@ -574,6 +578,19 @@ public final class EntityMechanicsGameTest {
             // the authoritative POI/structure bounds. Place the negative control
             // only after that production geometry has settled.
             AABB productionVillageArea = totem.getVillageArea();
+            // Retain broad duplicate detection while excluding only the explicitly
+            // controlled outside trainer UUID, not arbitrary out-of-area duplicates.
+            AABB countArea = productionVillageArea.minmax(new AABB(totemPos).inflate(34.0D, 10.0D, 34.0D));
+            // The owned capture may replace the original entity; clean up only the named
+            // trainer and its actual replacements in this isolated village on test completion.
+            GameTestFixtures.onFinish(helper, () -> {
+                level.getEntitiesOfClass(HunterTrainerEntity.class, countArea,
+                        trainer -> trainer.getCustomName() != null
+                                && trainer.getCustomName().getString().equals("F58 capture trainer")).forEach(Entity::discard);
+                level.getEntitiesOfClass(DummyHunterTrainerEntity.class, countArea,
+                        trainer -> trainer.getCustomName() != null
+                                && trainer.getCustomName().getString().equals("F58 capture trainer")).forEach(Entity::discard);
+            });
             HunterTrainerEntity outside = ModEntities.HUNTER_TRAINER.create(level);
             helper.assertTrue(outside != null, "outside control trainer must be registered");
             outside.setNoAi(true);
@@ -581,17 +598,24 @@ public final class EntityMechanicsGameTest {
             double outsideZ = totemPos.getZ() + 0.5D;
             int outsideChunkX = net.minecraft.core.BlockPos.containing(outsideX, totemPos.getY(), outsideZ).getX() >> 4;
             int outsideChunkZ = net.minecraft.core.BlockPos.containing(outsideX, totemPos.getY(), outsideZ).getZ() >> 4;
+            boolean previouslyForced = level.getForcedChunks().contains(ChunkPos.asLong(outsideChunkX, outsideChunkZ));
             level.setChunkForced(outsideChunkX, outsideChunkZ, true);
+            if (!previouslyForced) {
+                GameTestFixtures.onFinish(helper, () -> level.setChunkForced(outsideChunkX, outsideChunkZ, false));
+            }
             level.getChunk(outsideChunkX, outsideChunkZ);
             int outsideBlockX = net.minecraft.core.BlockPos.containing(outsideX, totemPos.getY() - 2, outsideZ).getX();
-            level.setBlock(new BlockPos(outsideBlockX, totemPos.getY() - 2, (int) Math.floor(outsideZ)),
-                    Blocks.STONE.defaultBlockState(), 3);
+            BlockPos outsideFloor = new BlockPos(outsideBlockX, totemPos.getY() - 2, (int) Math.floor(outsideZ));
+            BlockState previousFloor = level.getBlockState(outsideFloor);
+            GameTestFixtures.onFinish(helper, () -> level.setBlock(outsideFloor, previousFloor, 3));
+            level.setBlock(outsideFloor, Blocks.STONE.defaultBlockState(), 3);
             outside.setPos(outsideX, totemPos.getY() - 1.0D, outsideZ);
             helper.assertTrue(!productionVillageArea.intersects(outside.getBoundingBox()),
                     "control trainer must be outside the settled production village AABB; area="
                             + productionVillageArea + " bounds=" + outside.getBoundingBox());
             UUID outsideId = outside.getUUID();
             helper.assertTrue(level.addFreshEntity(outside), "outside control trainer must join the loaded level");
+            GameTestFixtures.cleanUp(helper, outside);
 
             if (!totem.setForcedFaction(de.teamlapen.vampirism.api.VReference.VAMPIRE_FACTION)) {
                 helper.fail("production forced-ownership fixture could not schedule the Vampire capture transition");
@@ -599,11 +623,12 @@ public final class EntityMechanicsGameTest {
             }
             helper.runAfterDelay(7, () -> {
                 List<DummyHunterTrainerEntity> undercover = level.getEntitiesOfClass(DummyHunterTrainerEntity.class,
-                        new AABB(totemPos).inflate(34.0D, 10.0D, 34.0D));
+                        countArea);
                 helper.assertTrue(inside.isRemoved() && undercover.size() == 1,
                         "successful non-Hunter capture must replace the in-village trainer with exactly one dummy");
                 DummyHunterTrainerEntity dummy = undercover.isEmpty() ? null : undercover.get(0);
-                helper.assertTrue(dummy != null && Component.literal("F58 capture trainer").equals(dummy.getCustomName())
+                helper.assertTrue(dummy != null && productionVillageArea.intersects(dummy.getBoundingBox())
+                                && Component.literal("F58 capture trainer").equals(dummy.getCustomName())
                                 && Math.abs(dummy.getHealth() - 173.0F) < 0.01F
                                 && dummy.getItemBySlot(EquipmentSlot.MAINHAND).is(Items.IRON_SWORD)
                                 && dummy.getHome() != null && dummy.isInvulnerable(),
@@ -614,16 +639,21 @@ public final class EntityMechanicsGameTest {
                                 + " bounds=" + outside.getBoundingBox());
 
                 TotemBlockEntity captured = (TotemBlockEntity) level.getBlockEntity(totemPos);
+                helper.assertTrue(captured != null && captured.getVillageArea().equals(productionVillageArea),
+                        "the settled village area remains stable during the controlled capture");
                 helper.assertTrue(captured != null && captured.setForcedFaction(de.teamlapen.vampirism.api.VReference.HUNTER_FACTION),
                         "the same valid totem must accept its actual reverse Hunter ownership transition");
                 helper.runAfterDelay(7, () -> {
                     List<HunterTrainerEntity> regular = level.getEntitiesOfClass(HunterTrainerEntity.class,
-                            new AABB(totemPos).inflate(34.0D, 10.0D, 34.0D));
+                            countArea, trainer -> !trainer.getUUID().equals(outsideId));
                     helper.assertTrue(dummy.isRemoved() && regular.size() == 1
+                                    && productionVillageArea.intersects(regular.get(0).getBoundingBox())
                                     && regular.get(0).getCustomName() != null
                                     && regular.get(0).getCustomName().getString().equals("F58 capture trainer")
                                     && regular.get(0).isInvulnerable(),
-                            "successful Hunter capture must restore one regular trainer without duplicate NPCs");
+                            "successful Hunter capture must restore one regular trainer without duplicate NPCs; dummyRemoved="
+                                    + dummy.isRemoved() + " regularCount=" + regular.size() + " area=" + productionVillageArea
+                                    + " outside=" + outside.getBoundingBox());
                     helper.assertTrue(level.getEntity(outsideId) == outside && !outside.isRemoved()
                                     && outside.getType() == ModEntities.HUNTER_TRAINER,
                             "reverse capture must still leave the strictly outside trainer untouched");
@@ -632,16 +662,16 @@ public final class EntityMechanicsGameTest {
                                     && !current.initiateCaptureOrIncreaseBadOmenLevel(
                                     de.teamlapen.vampirism.api.VReference.HUNTER_FACTION, 1)
                                     && level.getEntitiesOfClass(HunterTrainerEntity.class,
-                                    new AABB(totemPos).inflate(34.0D, 10.0D, 34.0D)).size() == 1,
+                                    countArea, trainer -> !trainer.getUUID().equals(outsideId)).size() == 1,
                             "same-owner capture retry must be a no-op and must not duplicate the trainer");
                     regular.get(0).discard();
                     helper.assertTrue(current.setForcedFaction(de.teamlapen.vampirism.api.VReference.VAMPIRE_FACTION),
                             "valid reverse capture must still complete when no in-area trainer exists");
                     helper.runAfterDelay(7, () -> {
                         List<HunterTrainerEntity> remainingRegular = level.getEntitiesOfClass(HunterTrainerEntity.class,
-                                new AABB(totemPos).inflate(34.0D, 10.0D, 34.0D));
+                                countArea, trainer -> !trainer.getUUID().equals(outsideId));
                         List<DummyHunterTrainerEntity> remainingDummies = level.getEntitiesOfClass(
-                                DummyHunterTrainerEntity.class, new AABB(totemPos).inflate(34.0D, 10.0D, 34.0D));
+                                DummyHunterTrainerEntity.class, countArea);
                         helper.assertTrue(remainingRegular.isEmpty() && remainingDummies.isEmpty()
                                         && level.getEntity(outsideId) == outside,
                                 "capture must not create a trainer when none existed, or affect the outside control");
@@ -742,6 +772,7 @@ public final class EntityMechanicsGameTest {
 
     private static ServerPlayer mockPlayer(GameTestHelper helper, double x, double y, double z) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        GameTestFixtures.onFinish(helper, () -> GameTestFixtures.removePlayer(player));
         player.setPos(x, y, z);
         player.xo = x;
         player.yo = y;
@@ -750,11 +781,7 @@ public final class EntityMechanicsGameTest {
     }
 
     private static ServerPlayer mockSurvivalPlayer(GameTestHelper helper, double x, double y, double z) {
-        ServerLevel level = helper.getLevel();
-        ServerPlayer player = new ServerPlayer(level.getServer(), level,
-                new GameProfile(UUID.randomUUID(), "tent-sleep-survival"));
-        level.getServer().getPlayerList().placeNewPlayer(new Connection(PacketFlow.SERVERBOUND), player);
-        player.setGameMode(GameType.SURVIVAL);
+        ServerPlayer player = GameTestFixtures.player(helper, GameType.SURVIVAL);
         player.setPos(x, y, z);
         player.xo = x;
         player.yo = y;
@@ -775,14 +802,29 @@ public final class EntityMechanicsGameTest {
 
     private static BlockPos prepareValidTotemVillage(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        BlockPos top = helper.absolutePos(new BlockPos(5, 2, 5));
+        BlockPos top = helper.absolutePos(new BlockPos(5, 122, 5));
+        java.util.Map<BlockPos, BlockState> previous = new java.util.LinkedHashMap<>();
+        GameTestFixtures.onFinish(helper, () -> {
+            var entries = new java.util.ArrayList<>(previous.entrySet());
+            java.util.Collections.reverse(entries);
+            entries.forEach(entry -> level.setBlock(entry.getKey(), entry.getValue(), 3));
+        });
+        // A village capture may replace ordinary residents with converted villager
+        // entities. Remove the replacements only from this isolated elevated arena.
+        GameTestFixtures.onFinish(helper, () -> level.getEntitiesOfClass(Villager.class,
+                new AABB(top).inflate(16.0D, 8.0D, 16.0D)).forEach(Entity::discard));
+        java.util.function.BiConsumer<BlockPos, BlockState> set = (pos, state) -> {
+            previous.putIfAbsent(pos, level.getBlockState(pos));
+            level.setBlock(pos, state, 3);
+        };
         for (int x = -4; x <= 10; x++) {
             for (int z = -4; z <= 10; z++) {
-                level.setBlock(top.offset(x, -2, z), Blocks.STONE.defaultBlockState(), 3);
+                set.accept(top.offset(x, -2, z), Blocks.STONE.defaultBlockState());
+                set.accept(top.offset(x, 2, z), Blocks.STONE.defaultBlockState());
             }
         }
-        level.setBlock(top.below(), ModBlocks.TOTEM_BASE.defaultBlockState(), 3);
-        level.setBlock(top, ModBlocks.TOTEM_TOP.defaultBlockState(), 3);
+        set.accept(top.below(), ModBlocks.TOTEM_BASE.defaultBlockState());
+        set.accept(top, ModBlocks.TOTEM_TOP.defaultBlockState());
         BlockPos[] homes = {
                 top.offset(-3, -1, -3), top.offset(-3, -1, 3), top.offset(3, -1, -3), top.offset(3, -1, 3)
         };
@@ -790,11 +832,11 @@ public final class EntityMechanicsGameTest {
             BlockState foot = Blocks.RED_BED.defaultBlockState()
                     .setValue(BedBlock.FACING, Direction.NORTH)
                     .setValue(BedBlock.PART, BedPart.FOOT);
-            level.setBlock(home, foot, 3);
-            level.setBlock(home.north(), foot.setValue(BedBlock.PART, BedPart.HEAD), 3);
+            set.accept(home, foot);
+            set.accept(home.north(), foot.setValue(BedBlock.PART, BedPart.HEAD));
         }
-        level.setBlock(top.offset(-2, -1, -5), Blocks.COMPOSTER.defaultBlockState(), 3);
-        level.setBlock(top.offset(2, -1, -5), Blocks.BLAST_FURNACE.defaultBlockState(), 3);
+        set.accept(top.offset(-2, -1, -5), Blocks.COMPOSTER.defaultBlockState());
+        set.accept(top.offset(2, -1, -5), Blocks.BLAST_FURNACE.defaultBlockState());
         BlockPos[] residents = {
                 top.offset(-5, -1, 0), top.offset(5, -1, 0), top.offset(0, -1, -5), top.offset(0, -1, 5)
         };
@@ -803,7 +845,8 @@ public final class EntityMechanicsGameTest {
             if (villager != null) {
                 villager.setNoAi(true);
                 villager.setPos(residentPos.getX() + 0.5D, residentPos.getY(), residentPos.getZ() + 0.5D);
-                level.addFreshEntity(villager);
+                helper.assertTrue(level.addFreshEntity(villager), "village resident fixture is registered");
+                GameTestFixtures.cleanUp(helper, villager);
             }
         }
         return top;

@@ -80,6 +80,8 @@ final class WeaponTableIngredient {
         return vanilla != null && vanilla.test(stack);
     }
 
+    boolean requiresExactNbt() { return nbtSpecs != null; }
+
     boolean isEmpty() {
         return nbtSpecs == null && (vanilla == null || vanilla.isEmpty());
     }
