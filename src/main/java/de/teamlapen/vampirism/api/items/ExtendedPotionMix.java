@@ -1,5 +1,6 @@
 package de.teamlapen.vampirism.api.items;
 
+import com.google.gson.JsonElement;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.fabricmc.fabric.api.recipe.v1.ingredient.FabricIngredient;
@@ -53,43 +54,104 @@ public class ExtendedPotionMix {
         return registrationId;
     }
 
-    /**
-     * Snapshot registered potion identities and ingredient declarations. Do not query
-     * Ingredient#getItems here: item tags are not necessarily bound during mod initialization.
-     * Reconstructing from the declaration also drops vanilla Ingredient's cached tag expansion.
-     */
+    /** Capture potion identities and immutable ingredient declarations, never matching stacks. */
     @ApiStatus.Internal
-    public ExtendedPotionMix registeredCopy(Optional<ResourceLocation> id) {
-        Potion in = requireRegisteredPotion(input.get(), "input");
-        Potion out = requireRegisteredPotion(output.get(), "output");
-        Optional<Ingredient> first = freshIngredient(reagent1, reagent1Count, false);
-        Optional<Ingredient> second = freshIngredient(reagent2, reagent2Count, true);
-        return new ExtendedPotionMix(() -> in, first, reagent1Count, second, reagent2Count,
-                () -> out, durable, concentrated, master, efficient, Objects.requireNonNull(id));
+    public Prepared prepareRegistration(Optional<ResourceLocation> id) {
+        return new Prepared(this, Objects.requireNonNull(id));
     }
 
-    /** Refresh tag caches without resolving legacy input/output suppliers. */
+    /** Eager form for callers that know all ingredient serializers have initialized. */
     @ApiStatus.Internal
-    public ExtendedPotionMix refreshedIngredients() {
-        boolean managed = registrationId.isPresent();
-        return new ExtendedPotionMix(input, reagent1.map(value -> freshDeclaration(value, managed)), reagent1Count,
-                reagent2.map(value -> freshDeclaration(value, managed)), reagent2Count, output,
+    public ExtendedPotionMix registeredCopy(Optional<ResourceLocation> id) {
+        return prepareRegistration(id).resolve();
+    }
+
+    private ExtendedPotionMix withIngredients(Optional<Ingredient> first, Optional<Ingredient> second) {
+        return new ExtendedPotionMix(input, first, reagent1Count, second, reagent2Count, output,
                 durable, concentrated, master, efficient, registrationId);
     }
 
-    private static Ingredient freshDeclaration(Ingredient ingredient, boolean managed) {
-        boolean custom = (Object) ingredient instanceof FabricIngredient fabric && fabric.getCustomIngredient() != null;
-        // Legacy registrations may intentionally use opaque/caller-owned custom ingredients.
-        // Managed ones must roundtrip their registered Fabric serializer, including nested tags.
-        if (custom && !managed) return ingredient;
-        if (!custom && ingredient.isEmpty()) return ingredient;
-        var json = ingredient.toJson();
-        Ingredient copy = Ingredient.fromJson(json);
-        if (managed && (!json.equals(copy.toJson()) || (custom && !((Object) copy instanceof FabricIngredient fabric
-                && fabric.getCustomIngredient() != null)))) {
-            throw new IllegalArgumentException("Managed potion ingredient must preserve its registered declaration on serialization");
+    /** Legacy snapshots retain opaque addon-owned predicates and lazy potion suppliers. */
+    @ApiStatus.Internal
+    public ExtendedPotionMix refreshedIngredients() {
+        return withIngredients(reagent1.map(this::refresh), reagent2.map(this::refresh));
+    }
+
+    private Ingredient refresh(Ingredient value) {
+        boolean custom = isCustom(value);
+        if (registrationId.isEmpty()) {
+            return custom || value.isEmpty() ? value : Ingredient.fromJson(value.toJson());
         }
-        return copy;
+        if (!custom && value.isEmpty()) return value;
+        return new Declaration(value.toJson().deepCopy(), custom).resolve();
+    }
+
+    private static boolean isCustom(Ingredient value) {
+        return (Object) value instanceof FabricIngredient fabric && fabric.getCustomIngredient() != null;
+    }
+
+    private record Declaration(JsonElement json, boolean custom) {
+        Ingredient resolve() {
+            Ingredient copy = Ingredient.fromJson(json.deepCopy());
+            if (isCustom(copy) != custom || !json.equals(copy.toJson()) || (!custom && copy.isEmpty())) {
+                throw new IllegalArgumentException("Potion ingredient serializer did not preserve its declaration");
+            }
+            return copy;
+        }
+
+        static Optional<Declaration> capture(Optional<Ingredient> value, int count, boolean optional) {
+            if (count < (optional ? 0 : 1) || count > 64 || value.isPresent() != (count > 0)) {
+                throw new IllegalArgumentException("Invalid extended potion mix ingredient count: " + count);
+            }
+            return value.map(i -> {
+                boolean custom = isCustom(i);
+                if (!custom && i.isEmpty()) throw new IllegalArgumentException("Positive-count potion ingredient must not be empty");
+                return new Declaration(i.toJson().deepCopy(), custom);
+            });
+        }
+    }
+
+    /**
+     * No reference to the addon's original ingredients or mutable JSON escapes registration.
+     * Fabric registers its builtin ingredient serializers in another mod's main entrypoint;
+     * capturing uses the ingredient's own writer, decoding requires the corresponding serializers to be registered.
+     */
+    @ApiStatus.Internal
+    public static final class Prepared {
+        private final ExtendedPotionMix shape;
+        private final Optional<Declaration> first, second;
+
+        private Prepared(ExtendedPotionMix raw, Optional<ResourceLocation> id) {
+            Potion in = requireRegisteredPotion(raw.input.get(), "input");
+            Potion out = requireRegisteredPotion(raw.output.get(), "output");
+            first = Declaration.capture(raw.reagent1, raw.reagent1Count, false);
+            second = Declaration.capture(raw.reagent2, raw.reagent2Count, true);
+            shape = new ExtendedPotionMix(() -> in, Optional.empty(), raw.reagent1Count,
+                    Optional.empty(), raw.reagent2Count, () -> out, raw.durable, raw.concentrated,
+                    raw.master, raw.efficient, id);
+        }
+
+        public boolean usesCustomSerializer() {
+            return first.filter(Declaration::custom).isPresent() || second.filter(Declaration::custom).isPresent();
+        }
+
+        public boolean isReductionOf(Prepared normal) {
+            ExtendedPotionMix a = shape, b = normal.shape;
+            return a.input.get() == b.input.get() && a.output.get() == b.output.get()
+                    && a.durable == b.durable && a.concentrated == b.concentrated && a.master == b.master
+                    && a.reagent1Count <= b.reagent1Count && a.reagent2Count <= b.reagent2Count
+                    && (a.reagent1Count < b.reagent1Count || a.reagent2Count < b.reagent2Count)
+                    && first.equals(normal.first) && (a.reagent2Count == 0 || second.equals(normal.second));
+        }
+
+        public ExtendedPotionMix resolve() {
+            try {
+                return shape.withIngredients(first.map(Declaration::resolve), second.map(Declaration::resolve));
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("Cannot decode managed potion mix " + shape.registrationId +
+                        "; custom ingredient serializers must be registered before reading recipes", e);
+            }
+        }
     }
 
     private static Potion requireRegisteredPotion(Potion potion, String role) {
@@ -97,19 +159,6 @@ public class ExtendedPotionMix {
             throw new IllegalArgumentException("Extended potion mix " + role + " must be a registered non-empty potion");
         }
         return potion;
-    }
-
-    private static Optional<Ingredient> freshIngredient(Optional<Ingredient> ingredient, int count, boolean optional) {
-        if (count < (optional ? 0 : 1) || count > 64 || ingredient.isPresent() != (count > 0)) {
-            throw new IllegalArgumentException("Invalid extended potion mix ingredient count: " + count);
-        }
-        return ingredient.map(value -> {
-            boolean custom = (Object) value instanceof FabricIngredient fabric && fabric.getCustomIngredient() != null;
-            if (!custom && value.isEmpty()) throw new IllegalArgumentException("Positive-count potion ingredient must not be empty");
-            Ingredient copy = freshDeclaration(value, true);
-            if (!custom && copy.isEmpty()) throw new IllegalArgumentException("Positive-count potion ingredient has an empty declaration");
-            return copy;
-        });
     }
 
     public static class Builder {

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Fabric implementation of the extended brewing API registry.
@@ -31,6 +32,9 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
     // Replacing immutable snapshots avoids clearing Ingredient's cached tag stacks
     // on a shared client/server object while another thread is reading it.
     private volatile List<ExtendedPotionMix> conversionMixes = List.of();
+    // Null means that an unevaluated managed declaration exists. The first recipe
+    // consumer (or TAGS_LOADED) binds the entire ordered snapshot atomically.
+    private final List<Supplier<ExtendedPotionMix>> definitions = new ArrayList<>();
     private final Set<ResourceLocation> addonIds = new HashSet<>();
     private boolean managedRegistrationClosed;
 
@@ -48,7 +52,8 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
         for (ExtendedPotionMix mix : mixPredicate) {
             checked.add(Objects.requireNonNull(mix));
         }
-        append(checked);
+        for (ExtendedPotionMix mix : checked) definitions.add(mix::refreshedIngredients);
+        if (conversionMixes != null) append(checked);
     }
 
     /** One stable ID per logical addon recipe; a second variant is the efficient reduction. */
@@ -58,14 +63,14 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
         Objects.requireNonNull(variants);
         if (addonIds.contains(id)) throw new IllegalArgumentException("Duplicate addon potion mix: " + id);
         if (variants.length < 1 || variants.length > 2) throw new IllegalArgumentException("Expected one normal and optional efficient variant: " + id);
-        List<ExtendedPotionMix> checked = new ArrayList<>(variants.length);
-        ExtendedPotionMix normal = null;
-        ExtendedPotionMix efficient = null;
+        List<ExtendedPotionMix.Prepared> checked = new ArrayList<>(variants.length);
+        ExtendedPotionMix.Prepared normal = null;
+        ExtendedPotionMix.Prepared efficient = null;
         for (ExtendedPotionMix raw : variants) {
             Objects.requireNonNull(raw);
             String suffix = raw.efficient ? "/efficient" : "/normal";
-            ExtendedPotionMix mix = raw.registeredCopy(Optional.of(new ResourceLocation(id.getNamespace(), id.getPath() + suffix)));
-            if (mix.efficient) {
+            var mix = raw.prepareRegistration(Optional.of(new ResourceLocation(id.getNamespace(), id.getPath() + suffix)));
+            if (raw.efficient) {
                 if (efficient != null) throw new IllegalArgumentException("Duplicate efficient variant: " + id);
                 efficient = mix;
             } else {
@@ -74,26 +79,17 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
             }
             checked.add(mix);
         }
-        if (normal == null || (efficient != null && !isReduction(normal, efficient))) {
+        if (normal == null || (efficient != null && !efficient.isReductionOf(normal))) {
             throw new IllegalArgumentException("Efficient potion variant must reduce the same normal recipe: " + id);
         }
-        append(checked);
+        boolean defer = checked.stream().anyMatch(ExtendedPotionMix.Prepared::usesCustomSerializer);
+        // Keep ordinary declarations validated at registration, even if an earlier addon
+        // has a custom ingredient waiting for its own main entrypoint's serializer.
+        List<ExtendedPotionMix> eager = defer ? List.of() : checked.stream().map(ExtendedPotionMix.Prepared::resolve).toList();
+        for (var mix : checked) definitions.add(mix::resolve);
+        if (defer) conversionMixes = null;
+        else if (conversionMixes != null) append(eager);
         addonIds.add(id);
-    }
-
-    private static boolean isReduction(ExtendedPotionMix normal, ExtendedPotionMix efficient) {
-        return normal.input.get() == efficient.input.get() && normal.output.get() == efficient.output.get()
-                && normal.durable == efficient.durable && normal.concentrated == efficient.concentrated && normal.master == efficient.master
-                && efficient.reagent1Count <= normal.reagent1Count && efficient.reagent2Count <= normal.reagent2Count
-                && (efficient.reagent1Count < normal.reagent1Count || efficient.reagent2Count < normal.reagent2Count)
-                && sameDeclaration(normal.reagent1, efficient.reagent1)
-                && (efficient.reagent2Count == 0 || sameDeclaration(normal.reagent2, efficient.reagent2));
-    }
-
-    private static boolean sameDeclaration(Optional<Ingredient> first, Optional<Ingredient> second) {
-        // A custom ingredient may be the very same object; don't serialize it merely
-        // to compare identity. Otherwise compare its declared recipe representation.
-        return first.equals(second) || first.map(Ingredient::toJson).equals(second.map(Ingredient::toJson));
     }
 
     private void append(List<ExtendedPotionMix> checked) {
@@ -116,9 +112,7 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
      * our declarations into a fresh snapshot; retain the potion identities and IDs.
      */
     synchronized void refreshIngredients() {
-        List<ExtendedPotionMix> refreshed = new ArrayList<>(conversionMixes.size());
-        for (ExtendedPotionMix mix : conversionMixes) refreshed.add(mix.refreshedIngredients());
-        conversionMixes = List.copyOf(refreshed);
+        conversionMixes = definitions.stream().map(Supplier::get).toList();
     }
 
     @Override
@@ -128,7 +122,7 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
         boolean brewed = false;
         int useMain = 0;
         int useExtra = 0;
-        List<ExtendedPotionMix> snapshot = conversionMixes;
+        List<ExtendedPotionMix> snapshot = getPotionMixes();
         for (int index : inputIndexes) {
             Optional<Triple<ItemStack, Integer, Integer>> output =
                     getOutput(snapshot, inputs.get(index), ingredient, extraIngredient, capabilities, onlyExtended);
@@ -164,7 +158,7 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
                                                                             @NotNull ItemStack extraIngredient,
                                                                             @NotNull IExtendedBrewingCapabilities capabilities,
                                                                             boolean onlyExtended) {
-        return getOutput(conversionMixes, bottle, ingredient, extraIngredient, capabilities, onlyExtended);
+        return getOutput(getPotionMixes(), bottle, ingredient, extraIngredient, capabilities, onlyExtended);
     }
 
     private Optional<Triple<ItemStack, Integer, Integer>> getOutput(List<ExtendedPotionMix> snapshot, ItemStack bottle,
@@ -208,7 +202,12 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
 
     @Override
     public @NotNull List<ExtendedPotionMix> getPotionMixes() {
-        return conversionMixes;
+        List<ExtendedPotionMix> current = conversionMixes;
+        if (current != null) return current;
+        synchronized (this) {
+            if (conversionMixes == null) refreshIngredients();
+            return conversionMixes;
+        }
     }
 
     @Override
@@ -220,7 +219,7 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
     @Override
     public boolean isValidExtraIngredient(@NotNull ItemStack stack) {
         if (stack.isEmpty()) return false;
-        for (ExtendedPotionMix mix : conversionMixes) {
+        for (ExtendedPotionMix mix : getPotionMixes()) {
             if (mix.reagent2.filter(reagent -> reagent.test(stack)).isPresent()) {
                 return true;
             }
@@ -231,7 +230,7 @@ public class ExtendedBrewingRecipeRegistry implements IExtendedBrewingRecipeRegi
     @Override
     public boolean isValidIngredient(@NotNull ItemStack stack) {
         if (stack.isEmpty()) return false;
-        for (ExtendedPotionMix mix : conversionMixes) {
+        for (ExtendedPotionMix mix : getPotionMixes()) {
             if (mix.reagent1.filter(reagent -> reagent.test(stack)).isPresent()) {
                 return true;
             }

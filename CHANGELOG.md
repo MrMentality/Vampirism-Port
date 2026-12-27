@@ -8,6 +8,8 @@ Potion Table fixes, an extensible Potion API and optional recipe-viewer compatib
 - Add native optional EMI and REI integrations alongside JEI, showing Vampirism recipes, skill requirements and conditional operations. Include costs, fluid quantities, NBT-aware displays, and existing book and amulet recipes. Keep recipe transfer restricted to supported weapon-table and cauldron inputs; no new transfer protocol or required viewer dependencies.
 - Improve optional Guide book recipe pages with lazy ingredient resolution and addon recipe groups, including combined skill requirements.
 - Add `balance.vaDisguiseSuppressMaxHealth` to temporarily suppress the vampire level-progression maximum-health bonus during Disguise. Enabled by default (Immersive); Classic can disable it. Keep equipment, health refinement, potion and other health modifiers; preserve health percentage on disguise transitions, without free healing or rescaling DBNO/death health.
+- Defer decoding managed custom potion ingredients until their Fabric serializers are registered; preserve exact NBT, recipe order and ingredient costs.
+- Make iron-golem acquisition regression tests deterministic while exercising the existing AI scheduler, without changing production AI.
 - Repair outdated GameTest fixtures, retain all existing testcase IDs and add dedicated Potion API addon coverage. Add a six-shard verification workflow with exact XML testcase coverage checks.
 - Update GitHub links and credit original Fabric-port contributions to MrMentality; preserve upstream authors and third-party notices.
 

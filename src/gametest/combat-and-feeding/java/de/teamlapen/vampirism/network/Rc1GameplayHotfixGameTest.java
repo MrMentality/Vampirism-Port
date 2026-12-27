@@ -1,7 +1,6 @@
 package de.teamlapen.vampirism.network;
 
 import de.teamlapen.vampirism.api.VReference;
-import de.teamlapen.vampirism.api.VampirismAPI;
 import de.teamlapen.vampirism.config.VampirismConfig;
 import de.teamlapen.vampirism.core.ModItems;
 import de.teamlapen.vampirism.core.ModFluids;
@@ -46,44 +45,14 @@ public final class Rc1GameplayHotfixGameTest {
         BlockPos village = helper.absolutePos(new BlockPos(2, 1, 2));
         ownVillage(helper, village, VReference.VAMPIRE_FACTION);
         IronGolem golem = spawnGolem(helper, village);
-        ServerPlayer alliedVampire = mockPlayer(helper, VReference.VAMPIRE_FACTION,
-                village.getX() + 2.5, village.getY() + 1.0, village.getZ() + 0.5);
-        helper.runAfterDelay(28, () -> {
-            helper.assertTrue(golem.getTarget() == null,
-                    "the attached faction goal and vanilla Mob goal must not select a village-allied Vampire player");
-            alliedVampire.discard();
-            ServerPlayer neutral = mockPlayer(helper, null,
-                    village.getX() + 2.5, village.getY() + 1.0, village.getZ() + 0.5);
-            helper.runAfterDelay(28, () -> {
-                helper.assertTrue(golem.getTarget() == null,
-                        "Forge's golem faction goal excludes neutral players; an unangered golem must not acquire one");
+        ServerPlayer ally = mockPlayerNearby(helper, golem, VReference.VAMPIRE_FACTION);
+        observeRejected(helper, golem, 28, "village-allied Vampire", () -> {
+            ally.discard();
+            ServerPlayer neutral = mockPlayerNearby(helper, golem, null);
+            observeRejected(helper, golem, 28, "neutral player", () -> {
                 neutral.discard();
-                ServerPlayer enemyHunter = mockPlayer(helper, VReference.HUNTER_FACTION,
-                        village.getX() + 2.5, village.getY() + 1.0, village.getZ() + 0.5);
-                helper.runAfterDelay(28, () -> {
-                    helper.assertTrue(golem.getTarget() == enemyHunter,
-                            "the registered production target selector must acquire an enemy Hunter after its initial delay; target="
-                                    + (golem.getTarget() == null ? "null" : golem.getTarget().getType() + "/" + golem.getTarget().getUUID())
-                                    + " owner=" + FactionVillageData.get(helper.getLevel()).findVillageContaining(golem.position())
-                                    .map(FactionVillageData.VillageEntry::getOwner).orElse(null)
-                                    + " hunterFaction=" + FactionPlayerHandler.getOpt(enemyHunter).orElseThrow().getCurrentFaction()
-                                    + " hunterSurvival=" + enemyHunter.gameMode.getGameModeForPlayer()
-                                    + " hunterInvulnerable=" + enemyHunter.isInvulnerable()
-                                    + " expectedPredicate=" + VampirismAPI.factionRegistry().getPredicate(
-                                    VReference.VAMPIRE_FACTION, true, true, false, false, null).test(enemyHunter)
-                                    + " nearby=" + helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
-                                    golem.getBoundingBox().inflate(16.0D)).stream()
-                                    .map(entity -> entity.getType() + "/" + entity.getUUID()).toList()
-                                    + " goals=" + golem.targetSelector.getAvailableGoals().stream()
-                                    .map(wrapped -> wrapped.getPriority() + ":" + wrapped.getGoal().getClass().getSimpleName()
-                                            + ":running=" + wrapped.isRunning()).toList());
-                    long factionGoals = golem.targetSelector.getAvailableGoals().stream()
-                            .filter(wrapped -> wrapped.getGoal() instanceof GolemTargetNonVillageFactionGoal)
-                            .count();
-                    helper.assertTrue(factionGoals == 1,
-                            "entity load must attach exactly one faction target goal");
-                    helper.succeed();
-                });
+                ServerPlayer enemy = mockPlayerNearby(helper, golem, VReference.HUNTER_FACTION);
+                observeAcquisition(helper, golem, enemy, () -> {});
             });
         });
     }
@@ -123,17 +92,11 @@ public final class Rc1GameplayHotfixGameTest {
         BlockPos village = helper.absolutePos(new BlockPos(2, 1, 2));
         ownVillage(helper, village, VReference.VAMPIRE_FACTION);
         boolean previous = VampirismConfig.SERVER.golemAttackNonVillageFaction.get();
-        VampirismConfig.SERVER.golemAttackNonVillageFaction.set(false);
         IronGolem golem = spawnGolem(helper, village);
-        ServerPlayer vampire = mockPlayer(helper, VReference.VAMPIRE_FACTION,
-                village.getX() + 2.5, village.getY() + 1.0, village.getZ() + 0.5);
-        helper.runAfterDelay(30, () -> {
-            boolean selectedVampire = golem.getTarget() == vampire;
-            VampirismConfig.SERVER.golemAttackNonVillageFaction.set(previous);
-            helper.assertTrue(selectedVampire,
-                    "with faction-village lookup disabled Forge falls back to Hunter ownership, so Vampire players are enemies");
-            helper.succeed();
-        });
+        ServerPlayer vampire = mockPlayerNearby(helper, golem, VReference.VAMPIRE_FACTION);
+        VampirismConfig.SERVER.golemAttackNonVillageFaction.set(false);
+        observeAcquisition(helper, golem, vampire,
+                () -> VampirismConfig.SERVER.golemAttackNonVillageFaction.set(previous));
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 160)
@@ -346,6 +309,64 @@ public final class Rc1GameplayHotfixGameTest {
         FactionVillageData data = FactionVillageData.get(helper.getLevel());
         data.updateOwner(center, owner.getID());
         data.updateArea(center, new AABB(center).inflate(16.0D, 8.0D, 16.0D));
+    }
+
+    // In vanilla 1.20.1 the two nearest-target goals and the faction goal roll
+    // nextInt(5), nextInt(3), nextInt(2). This seed opens all three scans. Only
+    // prime the fixture golem's entropy; Minecraft still schedules its real goals.
+    private static final long GOLEM_SCAN_SEED = 6863L;
+
+    private static ServerPlayer mockPlayerNearby(GameTestHelper helper, IronGolem golem,
+            de.teamlapen.vampirism.api.entity.factions.IPlayableFaction<?> faction) {
+        // Test acquisition, not pathfinding/melee. Keep candidates in the search
+        // area, out of strike range, so death cannot invalidate later observations.
+        golem.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        return mockPlayer(helper, faction, golem.getX() + 5.0, golem.getY(), golem.getZ());
+    }
+
+    private static void observeRejected(GameTestHelper helper, IronGolem golem, int ticks,
+                                        String candidate, Runnable finished) {
+        helper.assertTrue(golem.getTarget() == null, "an unangered golem must never select " + candidate);
+        if (ticks == 0) {
+            finished.run();
+        } else {
+            golem.getRandom().setSeed(GOLEM_SCAN_SEED);
+            helper.runAfterDelay(1, () -> observeRejected(helper, golem, ticks - 1, candidate, finished));
+        }
+    }
+
+    private static void observeAcquisition(GameTestHelper helper, IronGolem golem, ServerPlayer enemy,
+                                           Runnable restoreConfig) {
+        int[] streak = {0};
+        int[] longest = {0};
+        boolean[] wrongTarget = {false};
+        int initialAge = golem.tickCount;
+        golem.getRandom().setSeed(GOLEM_SCAN_SEED);
+        for (int tick = 1; tick <= 30; tick++) {
+            helper.runAfterDelay(tick, () -> {
+                var target = golem.getTarget();
+                boolean running = golem.targetSelector.getRunningGoals()
+                        .anyMatch(wrapped -> wrapped.getGoal() instanceof GolemTargetNonVillageFactionGoal);
+                if (target != null && (target != enemy || golem.tickCount < 20)) wrongTarget[0] = true;
+                streak[0] = target == enemy && running ? streak[0] + 1 : 0;
+                longest[0] = Math.max(longest[0], streak[0]);
+                golem.getRandom().setSeed(GOLEM_SCAN_SEED);
+            });
+        }
+        helper.runAfterDelay(31, () -> {
+            try {
+                long attached = golem.targetSelector.getAvailableGoals().stream()
+                        .filter(wrapped -> wrapped.getGoal() instanceof GolemTargetNonVillageFactionGoal).count();
+                helper.assertTrue(attached == 1, "entity load must attach exactly one faction target goal");
+                helper.assertTrue(!wrongTarget[0] && longest[0] >= 2,
+                        "the running registered faction goal must acquire the live enemy after age 20 "
+                                + "on consecutive server ticks; initialAge=" + initialAge + " longest=" + longest[0]
+                                + " wrongOrEarly=" + wrongTarget[0]);
+                helper.succeed();
+            } finally {
+                restoreConfig.run();
+            }
+        });
     }
 
     private static IronGolem spawnGolem(GameTestHelper helper, BlockPos pos) {

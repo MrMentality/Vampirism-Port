@@ -100,8 +100,8 @@ public final class PotionApiGameTest implements FabricGameTest {
         helper.assertTrue(PotionApiAddonFixture.HUNTER instanceof VampirismPotion.HunterPotion
                         && !(PotionApiAddonFixture.NORMAL instanceof VampirismPotion.HunterPotion), "factory classification");
         var addons = registry.getPotionMixes().stream().filter(m -> registry.getMixId(m).isPresent()).toList();
-        helper.assertTrue(addons.size() == 4 && registry.getPotionMixes().size() == 90, "addon has four variants, no rejected declarations leaked");
-        for (String id : new String[]{"hunter_mix/normal", "hunter_mix/efficient", "normal_mix/normal", "custom_mix/normal"}) {
+        helper.assertTrue(addons.size() == 5 && registry.getPotionMixes().size() == 91, "addon has five variants, no rejected declarations leaked");
+        for (String id : new String[]{"hunter_mix/normal", "hunter_mix/efficient", "normal_mix/normal", "custom_mix/normal", "late_mix/normal"}) {
             helper.assertTrue(addons.stream().anyMatch(m -> registry.getMixId(m).orElseThrow().equals(PotionApiAddonFixture.id(id))), "stable addon ID " + id);
         }
         var normal = addons.stream().filter(m -> m.getRegistrationId().orElseThrow().equals(PotionApiAddonFixture.id("hunter_mix/normal"))).findFirst().orElseThrow();
@@ -124,6 +124,10 @@ public final class PotionApiGameTest implements FabricGameTest {
         taggedMap.getOrCreateTag().putString("potion_api_probe", "required");
         helper.assertTrue(registry.getOutput(bottle(Potions.THICK), taggedMap, new ItemStack(Items.DRAGON_BREATH), NONE, true).isPresent(),
                 "Fabric custom NBT predicate also accepts the second resolved nested tag member");
+        helper.assertTrue(registry.getOutput(bottle(Potions.MUNDANE), PotionApiAddonFixture.markedPaper(), ItemStack.EMPTY, NONE, true).isPresent()
+                        && registry.getOutput(bottle(Potions.MUNDANE), new ItemStack(Items.PAPER), ItemStack.EMPTY, NONE, true).isEmpty()
+                        && registry.getOutput(bottle(Potions.MUNDANE), new ItemStack(Items.BEDROCK), ItemStack.EMPTY, NONE, true).isEmpty(),
+                "late serializer decodes the frozen nested NBT/tag declaration, not a mutable addon object");
         helper.assertTrue(PotionApiAddonFixture.rejects(() -> PotionApiAddonFixture.closedHandle.addMix(PotionApiAddonFixture.id("late"), normal)) == 1,
                 "managed handle must close after callback");
         // Independent legacy-registry control: potion suppliers may resolve later and old API remains callable.
@@ -141,7 +145,7 @@ public final class PotionApiGameTest implements FabricGameTest {
                 "retain historical neutral throwable input to hunter potion table rule");
         helper.assertTrue(registry.getOutput(PotionUtils.setPotion(new ItemStack(Items.SPLASH_POTION), Potions.LONG_SWIFTNESS),
                 new ItemStack(Items.REDSTONE_BLOCK, 32), blood(), caps(normal), true).isEmpty(), "beneficial throwable input remains disallowed");
-        System.out.println("POTION_API_ADDON: 4 stable variants, 8 rejected operations, tag and NBT predicates retained, legacy late supplier OK");
+        System.out.println("POTION_API_ADDON: 5 stable variants (late serializer and frozen nested predicate), 8 rejected operations, tag and NBT predicates retained, legacy late supplier OK");
         helper.succeed();
     }
 
